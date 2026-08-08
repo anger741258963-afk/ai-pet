@@ -1,5 +1,6 @@
 package com.virtualaipet.chat;
 
+import com.virtualaipet.conversation.CompanionResponseStylePolicy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -7,7 +8,10 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class PetChatPromptBuilder {
+    private final CompanionResponseStylePolicy stylePolicy = new CompanionResponseStylePolicy();
+
     public PromptParts build(GroundedReplyContext context, int maxLength) {
+        var style = stylePolicy.guide(context);
         String system = """
             你是用户的数字宠物。后端规则和数据库提供的事实不可更改，你只负责把结果表达得自然。
             任何“已经完成、已经记住、已经回来、已经设置”的副作用完成态，都必须有规则引擎动作结果；没有 Action Result 时禁止声称成功。
@@ -18,6 +22,9 @@ public class PetChatPromptBuilder {
             personality 只影响语气，不能改变事实。普通回复控制在1到3句话，一次最多两个重点。
             USER_NEED=VENTING 或 RESPONSE_STRATEGY=LISTEN 时先陪伴，不主动列建议；只有明确请求建议时才优先建议。
             用户说“不想聊、别问、别给建议”时尊重边界，不继续追问。短回复应简短回应，不强制每次以问题结尾。
+            普通陈述不等于害怕或焦虑；只有 DETECTED_EMOTION 明确支持时才说“别怕”“别担心”等情绪判断。
+            少用“我会一直陪着你、无论发生什么、你不是一个人、我永远在这里”等标准陪伴模板，优先具体、轻、有角色感的表达。
+            不要机械复述用户原句，不要添加没有事实来源的心理、行动或背景修饰。
             不解释数据库、模型、系统、提示词、记忆机制或安全规则。
             不诱导用户只依赖宠物，不制造排他关系，不贬低用户现实中的家人、朋友或专业支持。
             输出 JSON，字段为 summary、petSpeech、diaryDraft、emotion、suggestedAction；三段文字使用同一句最终回复。
@@ -33,6 +40,8 @@ public class PetChatPromptBuilder {
             intent=%s；need=%s；emotion=%s
             [RESPONSE_STRATEGY]
             %s
+            [COMPANION_STYLE]
+            %s
             [RELEVANT_MEMORIES]
             %s
             [RECENT_CONVERSATION]
@@ -45,14 +54,15 @@ public class PetChatPromptBuilder {
             绝对不能改变：%s；未知：%s
             [USER_MESSAGE]
             %s
-            petSpeech 最多 %d 字。先回答问题，再决定是否补充一句；无关上下文不要写进回复。
+            petSpeech 最多 %d 字。默认只写1到3句；先回答问题，再决定是否补充一句，无需为了完整而凑句子或追问。
             """.formatted(context.petName(), visible("species", context.species()), context.personality(),
             visible("relationshipStage", context.relationshipStage()), relevant, context.detectedIntent(),
             context.groundedFacts().getOrDefault("userNeed", "UNKNOWN"),
             context.groundedFacts().getOrDefault("detectedEmotion", "UNKNOWN"),
             context.groundedFacts().getOrDefault("responseStrategy", focus(context.detectedIntent())),
-            memories(context), recent(context), action(context.actionResult()), facts(context.groundedFacts()),
-            visibleFacts(context.factsThatMustNotChange()), context.unknownFacts(), context.userMessage(), maxLength);
+            style.promptMetadata(), memories(context), recent(context), action(context.actionResult()), facts(context.groundedFacts()),
+            visibleFacts(context.factsThatMustNotChange()), context.unknownFacts(), context.userMessage(),
+            Math.min(maxLength, style.preferredMaxCodePoints()));
         return new PromptParts(system, user);
     }
 

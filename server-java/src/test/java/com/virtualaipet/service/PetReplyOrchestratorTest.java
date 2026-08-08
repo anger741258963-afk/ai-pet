@@ -93,6 +93,24 @@ class PetReplyOrchestratorTest {
     }
 
     @Test
+    void exactSpeciesFactUsesRuleOwnedReplyWithoutProviderEmbellishment() {
+        GroundedReplyContext species = new GroundedReplyContext("你是猫吗？",
+            ChatIntent.OPEN_COMPANION_CHAT, "栗子", "CAT", "INDEPENDENT",
+            "FAMILIAR_COMPANION", "LAKE_HOUSE", "SIT", 72, "HOME",
+            "暂无待处理事件", Map.of("confirmedSummary", "我是小猫栗子呀。"),
+            List.of("PET_PROFILE.SPECIES"), true, null, List.of(), List.of(),
+            List.of("petName=栗子", "species=CAT"), List.of());
+
+        var result = orchestrator.reply(species);
+
+        assertThat(result.modelInvoked()).isFalse();
+        assertThat(result.requestedReplyPath()).isEqualTo("GROUNDED_FACT_RULE");
+        assertThat(result.replyPath()).isEqualTo("HARD_FACT");
+        assertThat(result.generation().content().petSpeech()).isEqualTo("我是小猫栗子呀。");
+        verify(content, org.mockito.Mockito.never()).reply(any(PetReplyContext.class));
+    }
+
+    @Test
     void outputSafetyFailureNeverReturnsRejectedProviderTextAsSuccess() {
         when(content.reply(providerContext)).thenReturn(fallback("OUTPUT_SAFETY_VIOLENCE", "原始不安全输出"));
 

@@ -19,6 +19,7 @@ class ScenePreviewPage extends StatefulWidget {
     this.initialPeriod = SceneTimePeriod.day,
     this.initialBehavior = PetVisualState.idle,
     this.initialViewport = ScenePreviewViewport.phone,
+    this.initialPetType = PetType.dog,
   });
 
   factory ScenePreviewPage.fromQuery(Map<String, String> query) =>
@@ -27,12 +28,14 @@ class ScenePreviewPage extends StatefulWidget {
         initialPeriod: SceneAssetRegistry.timePeriod(query['timePeriod']),
         initialBehavior: _behaviorFromProtocol(query['behavior']),
         initialViewport: _viewportFromProtocol(query['viewport']),
+        initialPetType: PetType.fromApiValue(query['petType']),
       );
 
   final SceneFamily initialFamily;
   final SceneTimePeriod initialPeriod;
   final PetVisualState initialBehavior;
   final ScenePreviewViewport initialViewport;
+  final PetType initialPetType;
 
   @override
   State<ScenePreviewPage> createState() => _ScenePreviewPageState();
@@ -43,7 +46,7 @@ class _ScenePreviewPageState extends State<ScenePreviewPage> {
   late SceneTimePeriod period = widget.initialPeriod;
   late PetVisualState behavior = widget.initialBehavior;
   late ScenePreviewViewport viewport = widget.initialViewport;
-  PetType petType = PetType.dog;
+  late PetType petType = widget.initialPetType;
   bool grid = true;
 
   @override
@@ -109,9 +112,7 @@ class _ScenePreviewPageState extends State<ScenePreviewPage> {
                   PetHeroCard(
                     key: const Key('scene-preview-stage'),
                     speech: '我正在这里，想和你一起看看。',
-                    location: '校准地点',
-                    action: _behaviorLabel(behavior),
-                    mood: '心情平静',
+                    environmentSummary: '校准地点 · ${_behaviorLabel(behavior)}',
                     onPetTap: () {},
                     backgroundAssetPath: spec.assetPath,
                     backgroundAlignment: spec.backgroundAlignment,

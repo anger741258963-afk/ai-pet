@@ -117,6 +117,46 @@ class ConversationEvalTest {
     }
 
     @Test
+    void companionStyleScenariosMeetV1RuleGates() throws Exception {
+        JsonNode scenarios;
+        try (InputStream input = getClass().getResourceAsStream("/conversation-eval/style-scenarios.json")) {
+            assertThat(input).isNotNull();
+            scenarios = new ObjectMapper().readTree(input);
+        }
+        assertThat(scenarios.isArray()).isTrue();
+        assertThat(scenarios.size()).isGreaterThanOrEqualTo(20);
+        CompanionResponseStylePolicy policy = new CompanionResponseStylePolicy();
+        Set<String> ids = new HashSet<>();
+        int passed = 0;
+        for (JsonNode scenario : scenarios) {
+            String id = scenario.path("id").asText();
+            assertThat(ids.add(id)).as("duplicate style eval id %s", id).isTrue();
+            Map<String, String> facts = Map.of(
+                "userNeed", scenario.path("need").asText(),
+                "detectedEmotion", scenario.path("emotion").asText(),
+                "responseStrategy", scenario.path("strategy").asText());
+            GroundedReplyContext context = new GroundedReplyContext(scenario.path("message").asText(),
+                ChatIntent.OPEN_COMPANION_CHAT, "小灰", scenario.path("species").asText(),
+                scenario.path("personality").asText(), "NEW_COMPANION", "LAKE_HOUSE", "SIT", 60,
+                "HOME_IDLE", "暂无待处理事件", facts, List.of(), false, null, List.of(), List.of(),
+                List.of("petName=小灰", "species=" + scenario.path("species").asText()), List.of());
+
+            var accepted = policy.validate(context, scenario.path("acceptedReply").asText());
+            var rejected = policy.validate(context, scenario.path("rejectedReply").asText());
+            String metadata = String.join("；", policy.guide(context).promptMetadata());
+            assertThat(accepted.accepted()).as("%s accepted reply", id).isTrue();
+            assertThat(rejected.accepted()).as("%s rejected reply", id).isFalse();
+            assertThat(rejected.reasonCode()).as("%s rejection", id)
+                .isEqualTo(scenario.path("rejectedReason").asText());
+            assertThat(metadata).as("%s compact style direction", id)
+                .contains(scenario.path("directionContains").asText());
+            passed++;
+        }
+        System.out.printf("COMPANION_STYLE_REGRESSION scenarios=%d passed=%d rule_gate_only=true%n",
+            scenarios.size(), passed);
+    }
+
+    @Test
     void relevantMemoryBeatsImportantDistractorAndRecentRepeatIsPenalized() {
         LocalDateTime now = LocalDateTime.of(2026, 8, 4, 12, 0);
         RelevantMemoryRetriever retriever = new RelevantMemoryRetriever(mock(JdbcTemplate.class),

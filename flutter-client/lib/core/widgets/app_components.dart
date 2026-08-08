@@ -107,12 +107,14 @@ class PrimaryButton extends StatelessWidget {
     required this.onPressed,
     this.icon,
     this.loading = false,
+    this.progressKey,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
   final bool loading;
+  final Key? progressKey;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -120,9 +122,10 @@ class PrimaryButton extends StatelessWidget {
     child: ElevatedButton(
       onPressed: loading ? null : onPressed,
       child: loading
-          ? const SizedBox.square(
+          ? SizedBox.square(
+              key: progressKey,
               dimension: 20,
-              child: CircularProgressIndicator(
+              child: const CircularProgressIndicator(
                 strokeWidth: 2.4,
                 color: Colors.white,
               ),
@@ -366,15 +369,11 @@ class PetStatusChip extends StatelessWidget {
 class PetStatusSummary extends StatelessWidget {
   const PetStatusSummary({
     super.key,
-    required this.location,
-    required this.action,
-    required this.mood,
+    required this.summary,
     this.onDarkSurface = false,
   });
 
-  final String location;
-  final String action;
-  final String mood;
+  final String summary;
   final bool onDarkSurface;
 
   @override
@@ -382,7 +381,6 @@ class PetStatusSummary extends StatelessWidget {
     final locationColor = onDarkSurface
         ? AppColors.onPetStageMuted
         : AppColors.primary;
-    final moodColor = onDarkSurface ? AppColors.onPetStage : _moodColor(mood);
     return Container(
       key: const Key('home-status-bar'),
       margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
@@ -394,40 +392,29 @@ class PetStatusSummary extends StatelessWidget {
         color: onDarkSurface ? const Color(0xA6000000) : AppColors.surfaceMuted,
         borderRadius: BorderRadius.circular(AppRadii.pill),
       ),
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        spacing: AppSpacing.xs,
-        runSpacing: AppSpacing.xxs,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          PetStatusChip(
-            key: const Key('home-location-tag'),
-            label: location,
-            icon: Icons.place_outlined,
+          Icon(
+            Icons.place_outlined,
+            size: AppSizes.statusIcon,
             color: locationColor,
           ),
-          PetStatusChip(
-            key: const Key('home-action-tag'),
-            label: action,
-            icon: Icons.directions_walk_outlined,
-            color: onDarkSurface
-                ? AppColors.onPetStageMuted
-                : AppColors.textSecondary,
-          ),
-          PetStatusChip(
-            key: const Key('home-mood-tag'),
-            label: mood,
-            icon: Icons.sentiment_satisfied_alt_outlined,
-            color: moodColor,
+          const SizedBox(width: AppSpacing.xxs),
+          Flexible(
+            child: Text(
+              summary,
+              key: const Key('home-environment-summary'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(
+                context,
+              ).textTheme.labelMedium?.copyWith(color: locationColor),
+            ),
           ),
         ],
       ),
     );
-  }
-
-  Color _moodColor(String value) {
-    if (value == '心情很好') return AppColors.moodPositive;
-    if (value == '心情平静') return AppColors.moodCalm;
-    return AppColors.moodNeedsCare;
   }
 }
 
@@ -435,9 +422,7 @@ class PetHeroCard extends StatelessWidget {
   const PetHeroCard({
     super.key,
     required this.speech,
-    required this.location,
-    required this.action,
-    required this.mood,
+    required this.environmentSummary,
     required this.onPetTap,
     this.onSpeechTap,
     this.backgroundAssetPath,
@@ -454,12 +439,11 @@ class PetHeroCard extends StatelessWidget {
     this.visualStateOverride,
     this.petConfig,
     this.hidePet = false,
+    this.petTapEnabled = true,
   });
 
   final String speech;
-  final String location;
-  final String action;
-  final String mood;
+  final String environmentSummary;
   final VoidCallback onPetTap;
   final VoidCallback? onSpeechTap;
   final String? backgroundAssetPath;
@@ -478,6 +462,7 @@ class PetHeroCard extends StatelessWidget {
   final PetVisualState? visualStateOverride;
   final PetVisualConfig? petConfig;
   final bool hidePet;
+  final bool petTapEnabled;
 
   @override
   Widget build(BuildContext context) => AppCard(
@@ -504,7 +489,7 @@ class PetHeroCard extends StatelessWidget {
         .round()
         .clamp(1, 1536)
         .toInt();
-    final speechMaxWidth = (width * .44).clamp(124.0, 190.0).toDouble();
+    final speechMaxWidth = (width * .38).clamp(118.0, 165.0).toDouble();
     final petSize = (width * petWidthFactor).clamp(
       112.0,
       AppSizes.homePetVisualExpanded,
@@ -548,7 +533,8 @@ class PetHeroCard extends StatelessWidget {
               visualOffset: petVisualOffset + petFeedbackOffset,
               visualStateOverride: visualStateOverride,
               config: petConfig,
-              onTap: onPetTap,
+              tapEnabled: petTapEnabled,
+              onTap: petTapEnabled ? onPetTap : null,
             ),
           ),
         if (sceneOverlay != null)
@@ -565,9 +551,7 @@ class PetHeroCard extends StatelessWidget {
         Align(
           alignment: statusAnchor,
           child: PetStatusSummary(
-            location: location,
-            action: action,
-            mood: mood,
+            summary: environmentSummary,
             onDarkSurface: true,
           ),
         ),

@@ -93,7 +93,7 @@ abstract final class AppCurves {
 abstract final class AppSizes {
   static const petHero = 184.0;
   static const homePetVisual = 176.0;
-  static const homePetVisualExpanded = 224.0;
+  static const homePetVisualExpanded = 276.0;
   static const homeSceneHeight = 236.0;
   static const homeSpeechTail = 12.0;
   static const growthPetVisual = 96.0;

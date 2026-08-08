@@ -121,7 +121,7 @@ void main() {
       _snapshot(status: 'PREPARING_OUTING'),
       now: now,
     );
-    expect(result.heroStatement, '我在湖边小屋休息，正想着要不要出去走走。');
+    expect(result.heroStatement, '有点想出去走走，先听听你的意见。');
   });
 
   test('outing status and question use the same snapshot location', () {
@@ -129,7 +129,7 @@ void main() {
       _snapshot(status: 'OUTING', location: 'MIST_FOREST'),
       now: now,
     );
-    expect(result.heroStatement, contains('薄雾树林'));
+    expect(result.environmentSummary, contains('薄雾树林'));
     expect(result.questions.first, contains('薄雾树林'));
   });
 
@@ -138,7 +138,7 @@ void main() {
       _snapshot(status: 'RESTING', action: 'SLEEP'),
       now: now,
     );
-    expect(result.heroStatement, '我在湖边小屋休息，正在慢慢恢复精神。');
+    expect(result.heroStatement, '有点困了，想安静歇一会。');
   });
 
   test('sleeping state has centralized natural first-person copy', () {
@@ -151,7 +151,7 @@ void main() {
       now: now,
     );
 
-    expect(byStatus.heroStatement, '我正在湖边小屋睡觉，想安静地休息一会儿。');
+    expect(byStatus.heroStatement, '有点困了，想安静歇一会。');
     expect(byAction.heroStatement, byStatus.heroStatement);
   });
 
@@ -160,7 +160,42 @@ void main() {
       _snapshot(status: 'HOME_IDLE', action: 'SIT'),
       now: now,
     );
-    expect(result.heroStatement, '我在湖边小屋安静待着，正等你回来。');
+    expect(result.heroStatement, '这会儿没什么急事，想和你待在一起。');
+  });
+
+  test('server care need becomes one natural companion bubble', () {
+    final result = resolver.resolve(
+      _snapshot(),
+      now: DateTime(2026, 7, 18, 21),
+      care: const CareStateView(
+        currentNeed: 'WANTS_COMPANY',
+        availableActions: ['KEEP_COMPANY'],
+        recommendedActions: ['KEEP_COMPANY'],
+        nextRefreshAt: null,
+        careAvailable: true,
+      ),
+    );
+
+    expect(result.heroStatement, '这会儿想离你近一点，陪我待一会吧。');
+    expect(result.heroStatement, isNot(contains('当前需要')));
+    expect(result.environmentSummary, '湖边小屋 · 夜晚');
+  });
+
+  test('low mood is expressed without exposing a mood label', () {
+    final result = resolver.resolve(
+      _snapshot(mood: 25),
+      now: now,
+      care: const CareStateView(
+        currentNeed: 'NONE',
+        availableActions: [],
+        recommendedActions: [],
+        nextRefreshAt: null,
+        careAvailable: false,
+      ),
+    );
+
+    expect(result.heroStatement, '今天有点没精神，想和你安静待一会。');
+    expect(result.environmentSummary, isNot(contains('心情')));
   });
 
   test('generated home questions use Chinese punctuation', () {
@@ -170,17 +205,13 @@ void main() {
     expect(result.heroStatement, endsWith('。'));
   });
 
-  test('status summary has exactly location and mood tags', () {
+  test('environment summary compresses state into one natural line', () {
     final result = resolver.resolve(
       _snapshot(action: 'WALK', mood: 80),
       now: now,
     );
-    expect(result.tags, hasLength(2));
-    expect(result.tags.map((item) => item.kind), [
-      HomeStatusTagKind.location,
-      HomeStatusTagKind.mood,
-    ]);
-    expect(result.tags.map((item) => item.label), isNot(contains('正在散步')));
+    expect(result.environmentSummary, '湖边小屋 · 上午');
+    expect(result.environmentSummary, isNot(contains('心情')));
   });
 
   test('context questions never exceed two', () {
@@ -221,8 +252,8 @@ void main() {
 
       expect(result.headline, '来福 的此刻');
       expect(result.headline, isNot(contains('探索')));
-      expect(result.heroStatement, contains('薄雾树林'));
-      expect(result.heroStatement, contains('散步'));
+      expect(result.environmentSummary, '薄雾树林 · 故事外出中');
+      expect(result.heroStatement, isNot(contains('薄雾树林')));
     },
   );
 }

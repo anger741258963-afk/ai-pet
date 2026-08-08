@@ -318,7 +318,7 @@ void main() {
       await tester.tap(find.text('聊天'));
       await tester.pumpAndSettle();
 
-      for (final question in const ['为什么想去树林附近？', '你准备什么时候出发？', '要我帮你做决定吗？']) {
+      for (final question in const ['为什么想去树林附近？', '你准备什么时候出发？']) {
         await tester.ensureVisible(find.text(question));
         await tester.tap(find.text(question));
         await tester.pumpAndSettle();
@@ -326,31 +326,62 @@ void main() {
 
       expect(
         gateway.replyCommands.map((item) => item.content),
-        containsAllInOrder(['为什么想去树林附近？', '你准备什么时候出发？', '要我帮你做决定吗？']),
+        containsAllInOrder(['为什么想去树林附近？', '你准备什么时候出发？']),
       );
       expect(
         gateway.replyCommands.map((item) => item.clientRequestId).toSet(),
-        hasLength(3),
+        hasLength(2),
       );
     },
   );
 
-  testWidgets(
-    'quick question rail scrolls until the last item is fully usable',
-    (tester) async {
-      final services = await authenticatedServices(FakePetGateway());
-      await tester.pumpWidget(VirtualPetApp(services: services));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('聊天'));
-      await tester.pumpAndSettle();
+  testWidgets('quick question rail never exposes more than two prompts', (
+    tester,
+  ) async {
+    final services = await authenticatedServices(FakePetGateway());
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('聊天'));
+    await tester.pumpAndSettle();
 
-      final rail = find.byKey(const Key('chat-quick-questions'));
-      expect(rail, findsOneWidget);
-      await tester.drag(rail, const Offset(-320, 0));
-      await tester.pumpAndSettle();
-      expect(find.text('要我帮你做决定吗？').hitTestable(), findsOneWidget);
-    },
-  );
+    expect(find.byKey(const Key('chat-quick-questions')), findsOneWidget);
+    expect(find.byType(QuickQuestionChip), findsNWidgets(2));
+  });
+
+  testWidgets('normal quota stays hidden and low quota becomes visible', (
+    tester,
+  ) async {
+    final normal = FakePetGateway()..dailyUsed = 4;
+    var services = await authenticatedServices(normal);
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('聊天'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chat-daily-remaining')), findsNothing);
+    services.dispose();
+
+    final low = FakePetGateway()..dailyUsed = 25;
+    services = await authenticatedServices(low);
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('聊天'));
+    await tester.pumpAndSettle();
+    expect(find.text('今天还能聊 5 次'), findsOneWidget);
+    services.dispose();
+  });
+
+  testWidgets('zero quota explains that chatting returns tomorrow', (
+    tester,
+  ) async {
+    final gateway = FakePetGateway()..dailyUsed = 30;
+    final services = await authenticatedServices(gateway);
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('聊天'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('今天聊完啦 · 明天恢复'), findsOneWidget);
+  });
 
   testWidgets('header uses compact fact state and lightweight event marker', (
     tester,

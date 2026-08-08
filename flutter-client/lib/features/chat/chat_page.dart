@@ -561,15 +561,15 @@ class _ChatHeader extends StatelessWidget {
             ],
           ),
         ),
-        if (policy != null)
+        if (policy != null && policy!.dailyRemaining <= 5)
           Text(
-            '今日剩余 ${policy!.dailyRemaining} 次',
+            policy!.dailyRemaining == 0
+                ? '今天聊完啦 · 明天恢复'
+                : '今天还能聊 ${policy!.dailyRemaining} 次',
             key: const Key('chat-daily-remaining'),
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: policy!.dailyRemaining <= 5
-                  ? AppColors.warning
-                  : AppColors.textSubtle,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.labelMedium?.copyWith(color: AppColors.warning),
           ),
       ],
     ),

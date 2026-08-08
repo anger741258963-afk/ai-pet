@@ -34,7 +34,7 @@ public class HardFactReplyService {
 
     public boolean isCandidate(String message) {
         String text = lower(message);
-        return contains(text, "你叫什么", "你叫啥", "你的名字", "我给你取", "你是谁", "猫还是狗", "什么动物",
+        return contains(text, "你叫什么", "你叫啥", "你的名字", "我给你取", "你是谁", "猫还是狗", "什么动物", "你是猫吗", "你是狗吗", "是不是猫", "是不是狗",
             "我叫什么", "知道我的名字", "怎么称呼我", "叫我什么", "我几岁", "住哪里", "做什么", "认识我吗", "你在哪", "在哪里", "当前地点", "当前位置", "当前的位置", "现在的位置", "当前所在", "在哪儿", "什么地方", "跑去哪", "在干嘛", "当前行为", "当前动作", "当前活动", "现在的行为", "现在的动作", "此刻在做", "正在干什么",
             "回家了吗", "还在外面", "累不累", "心情怎么样", "在睡觉", "今天几号", "星期几", "现在几点", "明天是哪天",
             "最近发生", "最近的事", "当前事件", "今天发生", "小翎现在", "小翎怎么样", "小翎在哪", "小翎还好吗", "共同回忆", "最近日记", "一起经历", "你喜欢做什么", "平时喜欢",
@@ -68,7 +68,7 @@ public class HardFactReplyService {
         if (contains(text, "你叫什么", "你叫啥", "你的名字", "我给你取", "你是谁")) {
             return Optional.of(new Resolution("PET_IDENTITY", identity(context)));
         }
-        if (contains(text, "猫还是狗", "什么动物")) {
+        if (contains(text, "猫还是狗", "什么动物", "你是猫吗", "你是狗吗", "是不是猫", "是不是狗")) {
             return Optional.of(new Resolution("PET_SPECIES", species(context)));
         }
         if (contains(text, "小翎现在", "小翎怎么样", "小翎在哪", "小翎还好吗")) {
@@ -121,6 +121,7 @@ public class HardFactReplyService {
     }
 
     private GroundedFactResult grounded(Context context, Resolution resolution) {
+        boolean speciesFact = "PET_SPECIES".equals(resolution.intent());
         ChatIntent intent = switch (resolution.intent()) {
             case "PET_LOCATION" -> ChatIntent.CURRENT_LOCATION;
             case "PET_MOOD" -> ChatIntent.CURRENT_MOOD;
@@ -168,9 +169,10 @@ public class HardFactReplyService {
             case PET_PREFERENCE -> factIds.add("PET_PROFILE.PREFERENCE");
             case MEMORY_COMMAND -> factIds.add("PET_MEMORY.COMMAND_RESULT");
             case TOUCH_PREFERENCE_QUERY -> factIds.add("PET_TOUCH.PREFERENCE");
-            default -> factIds.add("CHAT.GROUNDED_FACT");
+            default -> factIds.add(speciesFact ? "PET_PROFILE.SPECIES" : "CHAT.GROUNDED_FACT");
         }
-        boolean exact = intent != ChatIntent.PET_PREFERENCE && intent != ChatIntent.OPEN_COMPANION_CHAT;
+        boolean exact = speciesFact
+            || (intent != ChatIntent.PET_PREFERENCE && intent != ChatIntent.OPEN_COMPANION_CHAT);
         List<String> unknown = intent == ChatIntent.RETURN_TIMING ? List.of("returnTime")
             : intent == ChatIntent.ACTION_TIMING ? List.of("departureTime")
             : contains(lower(resolution.content()), "不知道", "尚未", "还没", "没有确定") ? List.of("answer") : List.of();
@@ -178,7 +180,13 @@ public class HardFactReplyService {
     }
 
     private String identity(Context context) { return "我是" + context.petName() + "呀，是你给我取的名字。"; }
-    private String species(Context context) { return "我是你的虚拟宠物伙伴，你可以直接叫我" + context.petName() + "。"; }
+    private String species(Context context) {
+        return "CAT".equals(context.species())
+            ? "我是小猫" + context.petName() + "呀。"
+            : "DOG".equals(context.species())
+            ? "我是小狗" + context.petName() + "呀。"
+            : "我是你的宠物伙伴" + context.petName() + "。";
+    }
 
     private String userName(Context context) {
         String name = jdbc.query("SELECT nickname FROM `user` WHERE id=?", (rs, rowNum) -> rs.getString(1), context.userId())

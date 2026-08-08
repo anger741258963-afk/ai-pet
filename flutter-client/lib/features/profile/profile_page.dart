@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/formatters/app_date_formatter.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../models/api_models.dart';
 import '../auth/auth_state.dart';
+import '../home/pet_state.dart';
 import 'profile_overview_state.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -36,6 +38,11 @@ class _ProfilePageState extends State<ProfilePage> {
     final auth = context.watch<AuthState>();
     final state = context.watch<ProfileOverviewState>();
     final overview = state.overview;
+    final currentPet = context.watch<PetState>().pet;
+    final petName = overview?.pet.name ?? currentPet?.name ?? '它';
+    final recentMoment = overview == null || overview.milestones.isEmpty
+        ? null
+        : overview.milestones.first;
     return AppScaffold(
       body: RefreshIndicator(
         onRefresh: () => _refresh(context),
@@ -48,39 +55,58 @@ class _ProfilePageState extends State<ProfilePage> {
             AppSpacing.xxl,
           ),
           children: [
-            const PageHeader(title: '我的', subtitle: '管理宠物与账号资料。'),
-            const SectionHeader(title: '我的宠物'),
+            PageHeader(title: '我和$petName', subtitle: '你们认识的日子，都慢慢放在这里。'),
+            const SectionHeader(title: '我们的关系'),
             const SizedBox(height: AppSpacing.sm),
-            _PetProfileCard(
+            _RelationshipOverviewCard(
               loading: state.loading,
               error: state.error,
               pet: overview?.pet,
               onRetry: () => _refresh(context),
             ),
             const SizedBox(height: AppSpacing.section),
-            const SectionHeader(title: '陪伴与回忆'),
+            const SectionHeader(title: '我们的时光'),
             const SizedBox(height: AppSpacing.sm),
             _ProfileGroup(
               children: [
                 _ProfileEntry(
                   key: const Key('profile-shared-memories-entry'),
                   icon: Icons.auto_awesome_outlined,
-                  label: '我们的时光',
-                  onTap: () => context.push('/memories'),
+                  label: recentMoment?.title ?? '还在等待第一段共同回忆',
+                  subtitle: recentMoment?.occurredAt == null
+                      ? '以后一起经历的小事，会留在这里。'
+                      : '最近的一段时光 · ${AppDateFormatter.monthDay(recentMoment!.occurredAt!)}',
+                  onTap: () => _openMoment(context, recentMoment),
                 ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.section),
+            const SectionHeader(title: '它记得的事'),
+            const SizedBox(height: AppSpacing.sm),
+            _ProfileGroup(
+              children: [
                 _ProfileEntry(
                   key: const Key('profile-relationship-memories-entry'),
                   icon: Icons.psychology_alt_outlined,
-                  label: '它记得的事',
+                  label: '看看$petName记住的事',
+                  subtitle: '你告诉它的重要事情。',
                   onTap: () => context.push('/profile/remembered'),
                 ),
               ],
             ),
             const SizedBox(height: AppSpacing.section),
-            const SectionHeader(title: '设置'),
+            const SectionHeader(title: '资料与设置'),
             const SizedBox(height: AppSpacing.sm),
             _ProfileGroup(
               children: [
+                _ProfileEntry(
+                  key: const Key('edit-pet-entry'),
+                  icon: Icons.pets_outlined,
+                  label: '宠物资料',
+                  subtitle:
+                      '${currentPet?.petType.label ?? '宠物'} · ${overview?.pet.personalityDisplayName ?? '性格加载中'}',
+                  onTap: () => context.push('/profile/pet/edit'),
+                ),
                 _ProfileEntry(
                   key: const Key('profile-account-entry'),
                   icon: Icons.manage_accounts_outlined,
@@ -109,6 +135,16 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
+  void _openMoment(BuildContext context, ProfileMilestoneView? moment) {
+    if (moment?.relatedMemoryId case final memoryId?) {
+      context.push('/memories/$memoryId');
+    } else if (moment?.relatedEventRecordId case final eventId?) {
+      context.push('/events/$eventId');
+    } else {
+      context.push('/memories');
+    }
+  }
+
   Future<void> _confirmLogout(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -133,8 +169,8 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 }
 
-class _PetProfileCard extends StatelessWidget {
-  const _PetProfileCard({
+class _RelationshipOverviewCard extends StatelessWidget {
+  const _RelationshipOverviewCard({
     required this.loading,
     required this.error,
     required this.pet,
@@ -161,6 +197,7 @@ class _PetProfileCard extends StatelessWidget {
     }
     final value = pet!;
     return AppCard(
+      key: const Key('profile-relationship-overview'),
       child: Row(
         children: [
           const PetAvatar(size: 68),
@@ -176,21 +213,17 @@ class _PetProfileCard extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: AppSpacing.xxs),
-                Text('性格：${value.personalityDisplayName}'),
-                Text('已陪伴 ${value.companionDays} 天'),
-                const SizedBox(height: AppSpacing.xxs),
                 Text(
-                  '关系阶段：${value.relationshipStageDisplayName}',
-                  style: Theme.of(context).textTheme.bodySmall,
+                  '我们认识第 ${value.companionDays} 天',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  value.relationshipStageDescription,
+                  style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ],
             ),
-          ),
-          IconButton(
-            key: const Key('edit-pet-entry'),
-            tooltip: '编辑宠物',
-            onPressed: () => context.push('/profile/pet/edit'),
-            icon: const Icon(Icons.edit_outlined),
           ),
         ],
       ),
@@ -221,15 +254,22 @@ class _ProfileEntry extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.subtitle,
   });
   final IconData icon;
   final String label;
+  final String? subtitle;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => ListTile(
-    leading: Icon(icon, color: AppColors.lavender),
-    title: Text(label),
-    trailing: const Icon(Icons.chevron_right_rounded),
-    onTap: onTap,
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: subtitle == null ? label : '$label，$subtitle',
+    child: ListTile(
+      leading: Icon(icon, color: AppColors.lavender),
+      title: Text(label),
+      subtitle: subtitle == null ? null : Text(subtitle!),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: onTap,
+    ),
   );
 }

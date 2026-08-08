@@ -68,9 +68,10 @@ class _EditPetPageState extends State<EditPetPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('性格', style: Theme.of(context).textTheme.titleMedium),
+                Text('宠物资料', style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: AppSpacing.xs),
-                Text(pet.pet?.personality ?? '性格暂未记录'),
+                Text('类型：${pet.pet?.petType.label ?? '暂未记录'}'),
+                Text('性格：${pet.pet?.personality ?? '暂未记录'}'),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   '性格由领养时的选择决定，当前只读。',

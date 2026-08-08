@@ -34,6 +34,20 @@ class PetChatPromptBuilderTest {
             .doesNotContain("LAKE_HOUSE", "WALK");
     }
 
+    @Test
+    void companionStyleIsCompactSpeciesAwareAndForbidsInventedFear() {
+        GroundedReplyContext context = new GroundedReplyContext("我明天去医院。", ChatIntent.OPEN_COMPANION_CHAT,
+            "小灰", "DOG", "GENTLE", "NEW_COMPANION", "LAKE_HOUSE", "SIT", 60,
+            "HOME_IDLE", "暂无待处理事件", Map.of("userNeed", "CASUAL_CHAT", "detectedEmotion", "NEUTRAL",
+                "responseStrategy", "CASUAL_COMPANION"), List.of(), false, null, List.of(), List.of(),
+            List.of("petName=小灰", "species=DOG"), List.of());
+
+        String prompt = builder.build(context, 90).systemPrompt() + builder.build(context, 90).userPrompt();
+
+        assertThat(prompt).contains("[COMPANION_STYLE]", "狗狗表达稍微更直接", "allowQuestion=true",
+            "普通陈述不等于害怕或焦虑", "少用“我会一直陪着你");
+    }
+
     private GroundedReplyContext context(ChatIntent intent, String message, String personality) {
         return new GroundedReplyContext(message, intent, "栗子", "PET", personality,
             "FAMILIAR_COMPANION", "MIST_FOREST", "WALK", 72, "OUTING", "准备前往树林",

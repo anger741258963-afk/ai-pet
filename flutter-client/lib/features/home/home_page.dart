@@ -700,43 +700,34 @@ class _CarePanel extends StatelessWidget {
   final Future<void> Function() onRecall;
   final bool recalling;
   final Future<void> Function() onReturnDue;
-  String get need => switch (care?.currentNeed) {
-    'HUNGRY' => '有些饿了',
-    'WANTS_PLAY' => '想玩一会儿',
-    'WANTS_COMPANY' => '想要陪伴',
-    'TIRED' => '想休息一下',
-    _ => '它现在很自在',
-  };
+
   List<String> get actions {
     final state = care;
     if (state == null || !state.careAvailable || isOuting) return const [];
     final available = state.availableActions.toSet();
-    final values = state.recommendedActions.toSet();
     final candidates = const ['FEED', 'TOUCH', 'PLAY', 'KEEP_COMPANY'].where((
       action,
     ) {
       if (isSleeping && action != 'TOUCH' && action != 'KEEP_COMPANY') {
         return false;
       }
+      if (cooldowns[action]?.isAfter(DateTime.now()) ?? false) return false;
       return action == 'TOUCH'
           ? available.contains('TOUCH_HEAD') ||
                 available.contains('TOUCH_CHEEK')
           : available.contains(action);
     }).toList();
-    bool isRecommended(String action) => action == 'TOUCH'
-        ? values.contains('TOUCH_HEAD') || values.contains('TOUCH_CHEEK')
-        : values.contains(action);
+    final recommended = <String>[];
+    for (final value in state.recommendedActions) {
+      final action = value.startsWith('TOUCH_') ? 'TOUCH' : value;
+      if (candidates.contains(action) && !recommended.contains(action)) {
+        recommended.add(action);
+      }
+    }
     return [
-      ...candidates.where(isRecommended),
-      ...candidates.where((action) => !isRecommended(action)),
-    ];
-  }
-
-  bool recommended(String action) {
-    final values = care?.recommendedActions.toSet() ?? const <String>{};
-    return action == 'TOUCH'
-        ? values.contains('TOUCH_HEAD') || values.contains('TOUCH_CHEEK')
-        : values.contains(action);
+      ...recommended,
+      ...candidates.where((action) => !recommended.contains(action)),
+    ].take(2).toList();
   }
 
   bool get isOuting => switch (petState.status.trim().toUpperCase()) {
@@ -754,6 +745,16 @@ class _CarePanel extends StatelessWidget {
         status == 'SLEEPING' ||
         action == 'SLEEP' ||
         action == 'SLEEPING';
+  }
+
+  String? get unavailableMessage {
+    if (care == null) return null;
+    if (isSleeping) return '$petName睡得正香，醒来再陪它玩吧。';
+    return switch (care!.unavailableReason?.trim().toUpperCase()) {
+      'JUST_ATE' || 'NOT_HUNGRY' => '$petName刚吃饱啦。',
+      'NEEDS_REST' || 'RESTING' => '$petName现在更想安静待会。',
+      _ => null,
+    };
   }
 
   @override
@@ -774,58 +775,63 @@ class _CarePanel extends StatelessWidget {
         onReturnDue: onReturnDue,
       );
     }
-    return AppCard(
-      key: const Key('home-care-panel'),
-      padding: const EdgeInsets.all(AppSpacing.md),
+    final visibleActions = actions;
+    if (visibleActions.isEmpty) {
+      final message = unavailableMessage;
+      return message == null
+          ? const SizedBox.shrink()
+          : Padding(
+              key: const Key('home-special-state-note'),
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+              child: Text(
+                message,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            );
+    }
+    final primary = visibleActions.first;
+    final secondary = visibleActions.length > 1 ? visibleActions[1] : null;
+    return Semantics(
+      container: true,
+      label: '陪伴$petName的互动',
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        key: const Key('home-care-actions'),
         children: [
-          Text('日常状态', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.xs),
-          Text('心情：${care == null ? '同步中' : '平静'}'),
-          Text(care?.currentNeed == 'NONE' ? '当前状态：$need' : '当前需要：$need'),
-          if (care?.careAvailable == true) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              care!.recommendedActions.isNotEmpty ? '推荐你：' : '想陪它做点什么？',
-              style: Theme.of(context).textTheme.titleSmall,
+          PrimaryButton(
+            key: Key('home-care-action-$primary'),
+            label: label(primary, petName),
+            loading: submittingAction == primary,
+            progressKey: Key('home-care-loading-$primary'),
+            onPressed: submittingAction == null
+                ? () => onAction(primary)
+                : null,
+          ),
+          if (secondary != null) ...[
+            const SizedBox(height: AppSpacing.xxs),
+            Semantics(
+              button: true,
+              label: label(secondary, petName),
+              child: TextButton(
+                key: Key('home-care-action-$secondary'),
+                onPressed: submittingAction == null
+                    ? () => onAction(secondary)
+                    : null,
+                child: Text(label(secondary, petName)),
+              ),
             ),
-            const SizedBox(height: AppSpacing.xs),
-            GridView.count(
-              key: const Key('home-care-actions'),
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: 2,
-              childAspectRatio: 2.8,
-              mainAxisSpacing: AppSpacing.xs,
-              crossAxisSpacing: AppSpacing.xs,
-              children: actions
-                  .map(
-                    (action) => _CareActionButton(
-                      action: action,
-                      recommended: recommended(action),
-                      submittingAction: submittingAction,
-                      cooldownUntil: cooldowns[action],
-                      onTap: () => onAction(action),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ] else if (care != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            const Text('它现在不方便互动，等它回来再试。'),
           ],
         ],
       ),
     );
   }
 
-  static String label(String a) {
-    if (a == 'TOUCH') return '摸摸';
+  static String label(String a, String petName) {
+    if (a == 'TOUCH') return '摸摸$petName';
     return switch (a) {
-      'FEED' => '喂食',
-      'PLAY' => '陪玩',
-      'KEEP_COMPANY' => '陪它休息',
+      'FEED' => '给$petName吃点东西',
+      'PLAY' => '陪$petName玩一会',
+      'KEEP_COMPANY' => '陪$petName待一会',
       _ => a,
     };
   }
@@ -852,14 +858,6 @@ class _NormalOutingCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Text('宠物去外面转转啦', style: Theme.of(context).textTheme.titleMedium),
-              const Spacer(),
-              const Icon(Icons.directions_walk_rounded, size: 18),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
           _OutingCountdownText(
             expectedReturnAt: expectedReturnAt,
             normal: true,
@@ -897,7 +895,7 @@ class _StoryOutingCard extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text('外出中', style: Theme.of(context).textTheme.titleMedium),
+            Text('故事还在继续', style: Theme.of(context).textTheme.titleMedium),
             const Spacer(),
             const Icon(Icons.nightlight_round, size: 18),
           ],
@@ -908,7 +906,7 @@ class _StoryOutingCard extends StatelessWidget {
           onReturnDue: onReturnDue,
         ),
         const SizedBox(height: AppSpacing.xs),
-        const Text('回来后再陪陪它吧。'),
+        const Text('等它带着新的消息回来。'),
       ],
     ),
   );
@@ -983,78 +981,8 @@ class _OutingCountdownTextState extends State<_OutingCountdownText> {
         ? '正在确认它是否回来了…'
         : widget.normal
         ? '大约 $seconds 秒后回来'
-        : '预计 ${AppDateFormatter.expectedReturn(expected, now: DateTime.now())}（约 $seconds 秒）';
+        : '${AppDateFormatter.expectedReturn(expected, now: DateTime.now())}（约 $seconds 秒）';
     return Text(label, key: widget.textKey);
-  }
-}
-
-class _CareActionButton extends StatelessWidget {
-  const _CareActionButton({
-    required this.action,
-    required this.recommended,
-    required this.submittingAction,
-    required this.cooldownUntil,
-    required this.onTap,
-  });
-  final String action;
-  final bool recommended;
-  final String? submittingAction;
-  final DateTime? cooldownUntil;
-  final VoidCallback onTap;
-
-  IconData get icon => switch (action) {
-    'FEED' => Icons.restaurant_outlined,
-    'TOUCH' => Icons.back_hand_outlined,
-    'PLAY' => Icons.sports_esports_outlined,
-    _ => Icons.favorite_border,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final loading = submittingAction == action;
-    final cooling = cooldownUntil?.isAfter(DateTime.now()) ?? false;
-    final disabled = submittingAction != null || cooling;
-    final radius = BorderRadius.circular(16);
-    return Material(
-      color: recommended ? AppColors.lilac : AppColors.paper,
-      shape: RoundedRectangleBorder(
-        borderRadius: radius,
-        side: BorderSide(
-          color: recommended ? AppColors.lilacStrong : AppColors.lilac,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: Key('home-care-action-$action'),
-        borderRadius: radius,
-        onTap: disabled ? null : onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-          child: Row(
-            children: [
-              Icon(icon, size: AppSizes.actionIcon),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(child: Text(_CarePanel.label(action))),
-              if (cooling)
-                Text(
-                  '稍后再试',
-                  key: Key('home-care-cooldown-$action'),
-                  style: Theme.of(context).textTheme.labelSmall,
-                )
-              else if (recommended)
-                Text('推荐', style: Theme.of(context).textTheme.labelSmall),
-              if (loading)
-                SizedBox(
-                  key: Key('home-care-loading-$action'),
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }
 

@@ -28,12 +28,18 @@ void main() {
       );
       expect(stage.width / stage.height, closeTo(1.5, .01));
 
+      final stageRect = tester.getRect(
+        find.byKey(const Key('home-pet-scene-content')),
+      );
       final pet = tester.getRect(find.byKey(const Key('home-pet-visual')));
       final bubble = tester.getRect(
         find.byKey(const Key('home-pet-speech-bubble')),
       );
+      expect(pet.width / stage.width, greaterThanOrEqualTo(.5));
+      expect(stageRect.overlaps(pet), isTrue);
       expect(pet.contains(bubble.center), isFalse);
-      expect(find.byKey(const Key('home-action-tag')), findsOneWidget);
+      expect(find.byKey(const Key('home-environment-summary')), findsOneWidget);
+      expect(find.byKey(const Key('home-action-tag')), findsNothing);
       final petContainer = tester.widget<Container>(
         find.byKey(const Key('pet-animated-model')),
       );
@@ -80,9 +86,7 @@ void main() {
             home: Scaffold(
               body: PetHeroCard(
                 speech: '我还在这里。',
-                location: '湖边小屋',
-                action: '安静待着',
-                mood: '心情平静',
+                environmentSummary: '湖边小屋 · 白天',
                 onPetTap: _ignore,
                 backgroundAssetPath:
                     'assets/backgrounds/scenes/not-present.webp',

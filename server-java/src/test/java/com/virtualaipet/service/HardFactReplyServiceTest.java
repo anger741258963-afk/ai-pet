@@ -113,6 +113,17 @@ class HardFactReplyServiceTest {
     }
 
     @Test
+    void speciesQuestionsAnswerThePersistedDogOrCatIdentityBriefly() {
+        var dog = new HardFactReplyService.Context(1L, 2L, "小灰", "DOG", "GENTLE", "LAKE_HOUSE",
+            "HOME_IDLE", "SIT", 60, 70, context.now(), "暂无待处理事件", false);
+
+        assertThat(service.resolve(context, "你是狗吗？", 10L, context.now()).orElseThrow().content())
+            .isEqualTo("我是小猫栗子呀。");
+        assertThat(service.resolve(dog, "你是猫吗？", 11L, context.now()).orElseThrow().content())
+            .isEqualTo("我是小狗小灰呀。");
+    }
+
+    @Test
     void preferenceIsNaturalAndNeverExplainsStorageMechanisms() {
         var result = service.resolve(context, "你喜欢做什么？", 10L, context.now()).orElseThrow();
 

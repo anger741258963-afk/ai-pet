@@ -9,6 +9,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class IntentReplyFallback {
     public String reply(GroundedReplyContext context) {
+        if (context.exactAnswerRequired()) {
+            String summary = context.groundedFacts().get("confirmedSummary");
+            if (summary != null && !summary.isBlank()) return summary;
+        }
         return switch (context.detectedIntent()) {
             case PET_GENDER_QUERY, PET_GENDER_ASSIGNMENT, PET_GENDER_CONFIRM, PET_GENDER_CANCEL -> groundedSummary(context, "你还没有给我设定呢。" );
             case RELATIONSHIP_AFFECTION -> relationshipAffectionFallback(context);

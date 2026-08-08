@@ -27,6 +27,7 @@ class PetAnimatedView extends StatefulWidget {
     this.visualScale = 1,
     this.visualOffset = Offset.zero,
     this.visualStateOverride,
+    this.tapEnabled = true,
   });
 
   final PetVisualConfig? config;
@@ -39,6 +40,7 @@ class PetAnimatedView extends StatefulWidget {
   final double visualScale;
   final Offset visualOffset;
   final PetVisualState? visualStateOverride;
+  final bool tapEnabled;
 
   @override
   State<PetAnimatedView> createState() => _PetAnimatedViewState();
@@ -213,12 +215,16 @@ class _PetAnimatedViewState extends State<PetAnimatedView>
     return Semantics(
       label: '可互动的宠物动画',
       image: true,
+      button: widget.tapEnabled,
+      enabled: widget.tapEnabled,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () {
-          _model?.tap();
-          widget.onTap?.call();
-        },
+        onTap: widget.tapEnabled
+            ? () {
+                _model?.tap();
+                widget.onTap?.call();
+              }
+            : null,
         child: AnimatedSlide(
           offset: widget.visualOffset + stateOffset,
           duration: AppMotion.slow,

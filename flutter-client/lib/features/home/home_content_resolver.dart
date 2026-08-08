@@ -102,15 +102,12 @@ class HomePetStatusResolver {
       'WALK' => '这会儿想活动一下，慢慢走走。',
       'SLEEP' => _resting(hour),
       'OBSERVE' => '刚才在看周围的小动静，你来了就更好了。',
-      _ => hour >= 18 || hour < 6
-          ? '今晚想安静一点，和你待在一起就好。'
-          : '这会儿没什么急事，想和你待在一起。',
+      _ => hour >= 18 || hour < 6 ? '今晚想安静一点，和你待在一起就好。' : '这会儿没什么急事，想和你待在一起。',
     };
   }
 
-  String _resting(int hour) => hour >= 18 || hour < 6
-      ? '今晚有点懒，想安静睡一会。'
-      : '有点困了，想安静歇一会。';
+  String _resting(int hour) =>
+      hour >= 18 || hour < 6 ? '今晚有点懒，想安静睡一会。' : '有点困了，想安静歇一会。';
 }
 
 /// Produces the whole homepage from one current snapshot plus explicitly
@@ -245,13 +242,14 @@ class HomeContentResolver {
     'DAY' => '白天',
     'SUNSET' => '黄昏',
     'NIGHT' => '夜晚',
-    _ => hour < 6
-        ? '深夜'
-        : hour < 12
-        ? '上午'
-        : hour < 18
-        ? '白天'
-        : '夜晚',
+    _ =>
+      hour < 6
+          ? '深夜'
+          : hour < 12
+          ? '上午'
+          : hour < 18
+          ? '白天'
+          : '夜晚',
   };
 
   String _headline(PetSnapshot snapshot, HomePrimaryContent? primary) {

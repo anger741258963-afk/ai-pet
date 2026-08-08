@@ -57,7 +57,7 @@ class ChatPresentationResolver {
       if (!askedKeys.contains(key) && resultKeys.add(key)) {
         result.add(candidate);
       }
-      if (result.length == 4) break;
+      if (result.length == 2) break;
     }
     return result;
   }
@@ -97,17 +97,21 @@ class ChatPresentationResolver {
     final pending = snapshot?.currentEvent;
     if (pending != null) {
       final target = _eventTarget(pending.content);
-      return ['为什么想去$target？', '你准备什么时候出发？', '$target有什么吸引你？', '要我帮你做决定吗？'];
+      return ['为什么想去$target？', '你准备什么时候出发？'];
     }
     if (snapshot != null &&
         const {'OUTING', 'EXPLORING'}.contains(snapshot.outingStatus)) {
-      return ['你在${snapshot.location}看到了什么？', '你准备什么时候回来？', '现在心情怎么样？'];
+      return ['你在${snapshot.location}看到了什么？', '你准备什么时候回来？'];
     }
     if (snapshot != null && snapshot.source.mood < 40) {
-      return ['今天为什么没精神？', '想让我陪你安静一会儿吗？', '你现在想做什么？'];
+      return ['想让我陪你安静一会儿吗？'];
     }
-    final location = snapshot?.location ?? '湖边小屋';
-    return ['你现在在哪里？', '今天心情怎么样？', '你在$location做什么？', '最近发生了什么？'];
+    return switch (snapshot?.source.action) {
+      'WALK' => const ['散步时有什么小发现？', '走累了吗？'],
+      'OBSERVE' => const ['刚才在看什么？'],
+      'SLEEP' => const ['醒来想做什么？'],
+      _ => const ['今天有没有什么想告诉我的？'],
+    };
   }
 
   String _compactAction(PetStateView state) {

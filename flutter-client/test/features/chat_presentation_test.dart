@@ -25,7 +25,7 @@ void main() {
 
     expect(result, contains('为什么想去树林附近？'));
     expect(result, contains('你准备什么时候出发？'));
-    expect(result, isNot(contains('你现在在哪里？')));
+    expect(result, hasLength(2));
   });
 
   test('already asked semantic question is removed', () {
@@ -34,7 +34,7 @@ void main() {
     ]);
 
     expect(result, isNot(contains('你现在在哪里？')));
-    expect(result, contains('今天心情怎么样？'));
+    expect(result, contains('今天有没有什么想告诉我的？'));
   });
 
   test('same role and message type within five minutes form a group', () {

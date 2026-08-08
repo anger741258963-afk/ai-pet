@@ -93,6 +93,10 @@ public class PetReplyOrchestrator {
     }
 
     private boolean deterministicRoute(GroundedReplyContext context) {
+        if (context.exactAnswerRequired()
+            && context.groundedFactIds().contains("PET_PROFILE.SPECIES")) {
+            return true;
+        }
         return switch (context.detectedIntent()) {
             case PET_GENDER_QUERY, PET_GENDER_ASSIGNMENT, PET_GENDER_CONFIRM, PET_GENDER_CANCEL,
                  CURRENT_LOCATION, CURRENT_MOOD, CURRENT_ACTIVITY, ACTION_TIMING, RETURN_TIMING,
@@ -103,6 +107,10 @@ public class PetReplyOrchestrator {
 
     private String requestedPath(GroundedReplyContext context) {
         if (context.actionResult() != null) return "STORY_ACTION_LLM";
+        if (context.exactAnswerRequired()
+            && context.groundedFactIds().contains("PET_PROFILE.SPECIES")) {
+            return "GROUNDED_FACT_RULE";
+        }
         if (context.detectedIntent() == ChatIntent.OPEN_COMPANION_CHAT) return "LLM_CONVERSATION";
         return "GROUNDED_FACT_LLM";
     }

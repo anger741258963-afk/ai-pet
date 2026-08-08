@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class ResponseVerifier {
     private final AnalyticsEventService analytics;
+    private final CompanionResponseStylePolicy style = new CompanionResponseStylePolicy();
 
     public ResponseVerifier() { this.analytics = null; }
     @Autowired public ResponseVerifier(AnalyticsEventService analytics) { this.analytics = analytics; }
@@ -56,6 +57,10 @@ public class ResponseVerifier {
         if (!context.unknownFacts().isEmpty() && contains(value, "准时", "确定会在")
             && value.matches(".*(?:\\d{1,2}[:点时]\\d{0,2}|明天|后天).*")) {
             return VerificationResult.fail("UNKNOWN_TIME_FABRICATED", "具体时间还没有可靠确定，我不想随便猜。");
+        }
+        var styleResult = style.validate(context, value);
+        if (!styleResult.accepted()) {
+            return VerificationResult.fail(styleResult.reasonCode(), "我听见了。先陪你安静待一会。 ".trim());
         }
         return VerificationResult.pass();
     }

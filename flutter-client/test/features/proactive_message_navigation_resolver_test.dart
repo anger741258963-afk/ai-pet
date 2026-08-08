@@ -29,15 +29,18 @@ void main() {
     expect(result.canNavigate, isTrue);
   });
 
-  test('first-week recap proactive message opens its persisted shared memory', () {
-    final result = ProactiveMessageNavigationResolver.resolve(
-      const ProactiveNavigationTargetView(
-        type: ProactiveNavigationType.sharedMemory,
-        memoryId: 73,
-      ),
-    );
-    expect(result.action, ProactiveNavigationAction.sharedMemory);
-    expect(result.targetId, 73);
-    expect(result.canNavigate, isTrue);
-  });
+  test(
+    'first-week recap proactive message opens its persisted shared memory',
+    () {
+      final result = ProactiveMessageNavigationResolver.resolve(
+        const ProactiveNavigationTargetView(
+          type: ProactiveNavigationType.sharedMemory,
+          memoryId: 73,
+        ),
+      );
+      expect(result.action, ProactiveNavigationAction.sharedMemory);
+      expect(result.targetId, 73);
+      expect(result.canNavigate, isTrue);
+    },
+  );
 }
