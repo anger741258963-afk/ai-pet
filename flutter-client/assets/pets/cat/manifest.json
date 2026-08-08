@@ -1,0 +1,86 @@
+{
+  "character": "cat_01",
+  "package": "cat_rive_aligned",
+  "version": 2,
+  "canvas": {
+    "width": 1600,
+    "height": 1600,
+    "background": "transparent"
+  },
+  "assets": [
+    "reference_full_character.png",
+    "head_base.png",
+    "body_base.png",
+    "tail.png",
+    "ear_left.png",
+    "ear_right.png",
+    "eye_left.png",
+    "eye_right.png",
+    "pupil_left.png",
+    "pupil_right.png",
+    "eyelid_left.png",
+    "eyelid_right.png",
+    "brow_left.png",
+    "brow_right.png",
+    "mouth_neutral.png",
+    "mouth_happy.png",
+    "mouth_open.png",
+    "paw_front_left.png",
+    "paw_front_right.png"
+  ],
+  "alignment_contract": {
+    "all_png_same_canvas": true,
+    "rule": "All PNG files are pre-positioned on the same 1600x1600 coordinate canvas. In Rive, import them with identical transform/position/scale. Do not crop or fit-to-content."
+  },
+  "default_visibility": {
+    "reference_full_character.png": 0,
+    "head_base.png": 1,
+    "body_base.png": 1,
+    "tail.png": 1,
+    "ear_left.png": 1,
+    "ear_right.png": 1,
+    "eye_left.png": 1,
+    "eye_right.png": 1,
+    "pupil_left.png": 1,
+    "pupil_right.png": 1,
+    "eyelid_left.png": 0,
+    "eyelid_right.png": 0,
+    "brow_left.png": 1,
+    "brow_right.png": 1,
+    "mouth_neutral.png": 1,
+    "mouth_happy.png": 0,
+    "mouth_open.png": 0,
+    "paw_front_left.png": 0,
+    "paw_front_right.png": 0
+  },
+  "recommended_draw_order_back_to_front": [
+    "tail.png",
+    "body_base.png",
+    "ear_left.png",
+    "ear_right.png",
+    "head_base.png",
+    "eye_left.png",
+    "eye_right.png",
+    "pupil_left.png",
+    "pupil_right.png",
+    "brow_left.png",
+    "brow_right.png",
+    "mouth_neutral.png",
+    "mouth_happy.png",
+    "mouth_open.png",
+    "eyelid_left.png",
+    "eyelid_right.png",
+    "paw_front_left.png",
+    "paw_front_right.png"
+  ],
+  "rig_preparation": [
+    "head_base baked upper ear triangles were partially removed; separate ear assets now cover the neutral ear appearance and can be grouped for rotation.",
+    "eye_left/right baked dark pupils were replaced by blue iris fill; pupil_left/right are the visible neutral pupils and can be grouped independently.",
+    "body_base retains its baked neutral front-paw shapes for visual stability; paw_front_left/right are included as optional hidden overlay assets. Do not enable them in the neutral pose unless you intentionally revise the body paw cutout later."
+  ],
+  "notes": [
+    "This package prioritizes zero per-image alignment work in Rive.",
+    "Small overlaps around ear/head attachment are intentional to reduce seams during rotation.",
+    "The neutral assembled preview used during QA is cat_rive_aligned_preview.png outside this ZIP."
+  ]
+}

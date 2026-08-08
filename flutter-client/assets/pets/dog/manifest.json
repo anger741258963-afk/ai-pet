@@ -1,0 +1,28 @@
+{
+  "character": "DOG03",
+  "canvas": {"width": 1600, "height": 1600, "aligned": true, "transparent": true},
+  "reference": "reference_full_character.png",
+  "layers": [
+    {"name":"tail","file":"tail.png","drawOrder":10,"pivot":{"x":1012,"y":1140},"defaultOpacity":1},
+    {"name":"body","file":"body.png","drawOrder":20,"pivot":{"x":801,"y":980},"defaultOpacity":1},
+    {"name":"paw_front_left","file":"paw_front_left.png","drawOrder":30,"pivot":{"x":640,"y":890},"defaultOpacity":1},
+    {"name":"paw_front_right","file":"paw_front_right.png","drawOrder":31,"pivot":{"x":960,"y":890},"defaultOpacity":1},
+    {"name":"ear_left","file":"ear_left.png","drawOrder":40,"pivot":{"x":522,"y":404},"defaultOpacity":1},
+    {"name":"ear_right","file":"ear_right.png","drawOrder":41,"pivot":{"x":1078,"y":404},"defaultOpacity":1},
+    {"name":"head","file":"head.png","drawOrder":50,"pivot":{"x":800,"y":560},"defaultOpacity":1},
+    {"name":"eye_left","file":"eye_left.png","drawOrder":60,"pivot":{"x":674,"y":579},"defaultOpacity":1},
+    {"name":"eye_right","file":"eye_right.png","drawOrder":61,"pivot":{"x":925,"y":579},"defaultOpacity":1},
+    {"name":"pupil_left","file":"pupil_left.png","drawOrder":70,"pivot":{"x":698,"y":604},"defaultOpacity":1},
+    {"name":"pupil_right","file":"pupil_right.png","drawOrder":71,"pivot":{"x":949,"y":604},"defaultOpacity":1},
+    {"name":"eyelid_left","file":"eyelid_left.png","drawOrder":80,"pivot":{"x":674,"y":579},"defaultOpacity":0},
+    {"name":"eyelid_right","file":"eyelid_right.png","drawOrder":81,"pivot":{"x":925,"y":579},"defaultOpacity":0},
+    {"name":"mouth_neutral","file":"mouth_neutral.png","drawOrder":90,"pivot":{"x":800,"y":770},"defaultOpacity":1},
+    {"name":"mouth_happy","file":"mouth_happy.png","drawOrder":91,"pivot":{"x":800,"y":775},"defaultOpacity":0},
+    {"name":"mouth_open","file":"mouth_open.png","drawOrder":92,"pivot":{"x":800,"y":785},"defaultOpacity":0},
+    {"name":"mouth_sad","file":"mouth_sad.png","drawOrder":93,"pivot":{"x":800,"y":770},"defaultOpacity":0}
+  ],
+  "hierarchy": {
+    "body": ["tail", "paw_front_left", "paw_front_right", "head"],
+    "head": ["ear_left", "ear_right", "eye_left", "eye_right", "pupil_left", "pupil_right", "eyelid_left", "eyelid_right", "mouth_neutral", "mouth_happy", "mouth_open", "mouth_sad"]
+  }
+}

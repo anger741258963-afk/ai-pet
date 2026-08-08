@@ -1,0 +1,130 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:virtual_ai_pet/features/chat/chat_presentation.dart';
+import 'package:virtual_ai_pet/features/home/home_state.dart';
+import 'package:virtual_ai_pet/models/api_models.dart';
+
+void main() {
+  const resolver = ChatPresentationResolver();
+
+  test('header only presents location and compact action', () {
+    final result = resolver.header(_snapshot());
+
+    expect(result.statusLine, '湖边小屋 · 正在休息');
+    expect(result.statusLine, isNot(contains('考虑要不要外出')));
+  });
+
+  test('pending event becomes a lightweight marker with its route id', () {
+    final result = resolver.header(_snapshot(withEvent: true));
+
+    expect(result.hasPendingEvent, isTrue);
+    expect(result.eventRecordId, 11);
+  });
+
+  test('current outing event produces contextual questions', () {
+    final result = resolver.questions(_snapshot(withEvent: true), const []);
+
+    expect(result, contains('为什么想去树林附近？'));
+    expect(result, contains('你准备什么时候出发？'));
+    expect(result, isNot(contains('你现在在哪里？')));
+  });
+
+  test('already asked semantic question is removed', () {
+    final result = resolver.questions(_snapshot(), [
+      _message(ChatRole.user, '你现在在哪儿？', DateTime(2026, 7, 18, 10)),
+    ]);
+
+    expect(result, isNot(contains('你现在在哪里？')));
+    expect(result, contains('今天心情怎么样？'));
+  });
+
+  test('same role and message type within five minutes form a group', () {
+    final messages = [
+      _message(ChatRole.pet, '第一句', DateTime(2026, 7, 18, 10)),
+      _message(ChatRole.pet, '第二句', DateTime(2026, 7, 18, 10, 3)),
+    ];
+
+    expect(resolver.groupAt(messages, 0).startsGroup, isTrue);
+    expect(resolver.groupAt(messages, 0).endsGroup, isFalse);
+    expect(resolver.groupAt(messages, 1).startsGroup, isFalse);
+    expect(resolver.groupAt(messages, 1).endsGroup, isTrue);
+  });
+
+  test('role, message type, or time gap starts a new group', () {
+    final messages = [
+      _message(ChatRole.pet, '普通', DateTime(2026, 7, 18, 10)),
+      _message(
+        ChatRole.pet,
+        '主动消息',
+        DateTime(2026, 7, 18, 10, 1),
+        type: 'PROACTIVE',
+      ),
+      _message(ChatRole.user, '收到', DateTime(2026, 7, 18, 10, 2)),
+      _message(ChatRole.user, '过了一会儿', DateTime(2026, 7, 18, 10, 9)),
+    ];
+
+    for (var index = 0; index < messages.length; index++) {
+      expect(resolver.groupAt(messages, index).startsGroup, isTrue);
+    }
+  });
+
+  test('date separators use Chinese local labels', () {
+    final now = DateTime(2026, 7, 18, 12);
+
+    expect(resolver.dateLabel(DateTime(2026, 7, 18, 8), now: now), '今天');
+    expect(resolver.dateLabel(DateTime(2026, 7, 17, 8), now: now), '昨天');
+    expect(resolver.dateLabel(DateTime(2026, 7, 10, 8), now: now), '7月10日');
+    expect(
+      resolver.dateLabel(DateTime(2025, 12, 31, 8), now: now),
+      '2025年12月31日',
+    );
+  });
+
+  test(
+    'group time appears only for first, cross-day, or over-five-minute gaps',
+    () {
+      final messages = [
+        _message(ChatRole.user, '第一条', DateTime(2026, 7, 18, 9, 6)),
+        _message(ChatRole.pet, '马上回复', DateTime(2026, 7, 18, 9, 7)),
+        _message(ChatRole.user, '过一会儿', DateTime(2026, 7, 18, 9, 13)),
+        _message(ChatRole.pet, '第二天', DateTime(2026, 7, 19, 8)),
+      ];
+
+      expect(resolver.shouldShowGroupTime(messages, 0), isTrue);
+      expect(resolver.shouldShowGroupTime(messages, 1), isFalse);
+      expect(resolver.shouldShowGroupTime(messages, 2), isTrue);
+      expect(resolver.shouldShowGroupTime(messages, 3), isTrue);
+    },
+  );
+}
+
+PetSnapshot _snapshot({bool withEvent = false}) => PetSnapshot(
+  source: PetStateView(
+    petNo: 'PET_001',
+    location: 'LAKE_HOUSE',
+    action: 'SIT',
+    status: withEvent ? 'PREPARING_OUTING' : 'HOME_IDLE',
+    energy: 70,
+    mood: 65,
+    pendingDecision: withEvent
+        ? const PendingDecisionView(
+            eventRecordId: 11,
+            content: '我想去树林附近看看，你觉得呢？',
+          )
+        : null,
+  ),
+  petName: '栗子',
+  updatedAt: DateTime(2026, 7, 18),
+  revision: 1,
+);
+
+ChatMessageView _message(
+  ChatRole role,
+  String content,
+  DateTime createdAt, {
+  String type = 'NORMAL',
+}) => ChatMessageView(
+  role: role,
+  content: content,
+  messageType: type,
+  createdAt: createdAt,
+);

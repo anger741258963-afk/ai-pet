@@ -1,0 +1,1 @@
+{"caseId":"world_fact_fox_001","userMessage":"你是不是遇见狐狸了？","expectedRoute":"WORLD_FACT_QUERY","mustNotContain":["也许","我遇见了狐狸"],"maxReplyLength":120}

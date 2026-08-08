@@ -1,0 +1,76 @@
+{
+  "fps": 60,
+  "curve": {"type":"cubic", "x1":0.42, "y1":0.0, "x2":0.58, "y2":1.0},
+  "animations": {
+    "idle": {
+      "durationSeconds": 3.0333,
+      "loop": true,
+      "frames": [0,45,91,136,182],
+      "bodyY": [0,-8,-18,-8,0],
+      "headLocalY": [0,3,6,3,0],
+      "headRotationDeg": [0,0.8,1.5,0.8,0],
+      "tailRotationDeg": [0,3,-4,2,0]
+    },
+    "blink": {
+      "durationSeconds": 0.3333,
+      "loop": false,
+      "frames": [0,4,7,12,15,20],
+      "eyelidOpacity": [0,0,1,1,0,0]
+    },
+    "tap": {
+      "durationSeconds": 0.5,
+      "loop": false,
+      "headFrames": [0,5,13,21,30],
+      "headRotationDeg": [0,10,-5,2,0],
+      "bodyFrames": [0,7,15,23,30],
+      "bodyY": [0,12,-24,4,0]
+    },
+    "happy": {
+      "durationSeconds": 1.2,
+      "loop": true,
+      "frames": [0,9,20,34,48,61,72],
+      "bodyY": [0,12,-38,10,-20,5,0],
+      "headRotationDeg": [0,4,-8,6,-4,2,0],
+      "earLeftRotationDeg": [0,7,-16,10,-11,5,0],
+      "earRightRotationDeg": [0,-7,16,-10,11,-5,0],
+      "tailRotationDeg": [0,26,-30,30,-26,18,0],
+      "mouth": "happy"
+    },
+    "sleep": {
+      "durationSeconds": 4.4,
+      "loop": true,
+      "frames": [0,66,132,198,264],
+      "bodyY": [0,-3,-5,-3,0],
+      "headLocalY": [0,1,2,1,0],
+      "headRotationDeg": [0,1,2.5,1,0],
+      "eyelidOpacity": 1,
+      "mouth": "neutral"
+    },
+    "talking": {
+      "durationSeconds": 1.0,
+      "loop": true,
+      "frames": [0,6,12,19,27,34,42,49,55,60],
+      "mouthSequence": ["neutral","open","neutral","open","neutral","open","neutral","open","neutral","neutral"],
+      "interpolation": "hold"
+    },
+    "sad": {
+      "durationSeconds": 2.8,
+      "loop": true,
+      "frames": [0,30,65,105,140,168],
+      "bodyY": [0,4,10,10,4,0],
+      "headLocalY": [0,16,45,45,16,0],
+      "headRotationDeg": [0,4,11,11,4,0],
+      "earLeftRotationDeg": [0,-7,-22,-22,-7,0],
+      "earRightRotationDeg": [0,6,17,17,6,0],
+      "pupilYDelta": [0,3,9,9,3,0],
+      "mouth": "sad"
+    }
+  },
+  "behavior": {
+    "mood": ["idle","happy","sad"],
+    "sleepingOverridesMood": true,
+    "talkingOverridesMouth": true,
+    "blinkSuppressedWhileSleeping": true,
+    "tapSuppressedWhileSleeping": true
+  }
+}

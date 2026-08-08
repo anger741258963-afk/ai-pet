@@ -1,0 +1,15 @@
+{
+  "storyCode": "D03_XIAOLING_DEPARTURE",
+  "version": 1,
+  "storyName": "小翎要走了",
+  "handlerKey": "XIAOLING_DEPARTURE_RULE",
+  "triggerConfig": {"operator":"GTE","field":"facts.d02CompletedBusinessDays","value":2},
+  "phaseConfig": {"phases":[{"code":"RECOVERY_OBSERVATION"},{"code":"AWAITING_DEPARTURE_DECISION"},{"code":"DEPARTURE_ACTION"},{"code":"COMPLETED"}]},
+  "adviceConfig": {"advice":[{"code":"ACCOMPANY_TO_FOREST","keywords":["陪","回树林"]},{"code":"OFFER_NEARBY_HOME","keywords":["附近","小屋"]},{"code":"WAIT_MORE","keywords":["观察","等等"]},{"code":"FOLLOW_YOUR_JUDGMENT","keywords":["自己决定","相信你"]}]},
+  "decisionConfig": {"operator":"GTE","field":"relation.XIAO_LING","value":30},
+  "resultConfig": {"effects":[{"effect":"UPDATE_PET_STATE"},{"effect":"UPSERT_NPC_RELATION"},{"effect":"APPEND_FACT"},{"effect":"CREATE_PET_ADVICE"},{"effect":"EXPIRE_PET_ADVICE"},{"effect":"CREATE_PET_EXPERIENCE"},{"effect":"CREATE_ACTIVE_MESSAGE"},{"effect":"CREATE_DIARY"},{"effect":"COMPLETE_EVENT"}]},
+  "messageConfig": {"messages":[{"messageType":"D03_OBSERVATION_READY","phase":"RECOVERY_OBSERVATION","requestIdPattern":"D03_OBSERVATION_READY:{eventRecordId}"},{"messageType":"D03_COMPLETED","phase":"COMPLETED","requestIdPattern":"D03_COMPLETED:{eventRecordId}"}]},
+  "diaryConfig": {"title":"小翎的选择","businessKeyPattern":"D03:{eventRecordId}"},
+  "factQaConfig": {"intents":[{"code":"XIAOLING_DEPARTURE","keywords":["小翎","树林","淡蓝色","蓝光"]}]},
+  "displayConfig": {"title":"正在等你的建议","summary":"小翎开始频繁望向树林。"}
+}

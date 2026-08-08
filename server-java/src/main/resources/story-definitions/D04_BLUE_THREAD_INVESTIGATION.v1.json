@@ -1,0 +1,14 @@
+{
+  "storyCode": "D04_BLUE_THREAD_INVESTIGATION",
+  "version": 1,
+  "storyName": "林边的淡蓝线索",
+  "triggerConfig": {"operator":"EXISTS","field":"facts.PALE_BLUE_THREAD"},
+  "phaseConfig": {"phases":[{"code":"CLUE_OBSERVATION"},{"code":"AWAITING_INVESTIGATION_DECISION"},{"code":"INVESTIGATION_ACTION"},{"code":"COMPLETED"}]},
+  "adviceConfig": {"advice":[{"code":"FOLLOW_THE_TRACE","keywords":["跟着","追查"]},{"code":"OBSERVE_AND_MARK","keywords":["观察","标记"]},{"code":"LEAVE_UNTOUCHED","keywords":["别碰","不动"]},{"code":"FOLLOW_YOUR_JUDGMENT","keywords":["自己决定","相信你"]}]},
+  "decisionConfig": {"defaultResult":"FOLLOW_YOUR_JUDGMENT"},
+  "resultConfig": {"effects":[{"effect":"UPDATE_PET_STATE"},{"effect":"APPEND_FACT"},{"effect":"CREATE_PET_ADVICE"},{"effect":"EXPIRE_PET_ADVICE"},{"effect":"CREATE_PET_EXPERIENCE"},{"effect":"CREATE_ACTIVE_MESSAGE"},{"effect":"CREATE_DIARY"},{"effect":"COMPLETE_EVENT"}]},
+  "messageConfig": {"messages":[{"messageType":"D04_OBSERVATION_READY","phase":"CLUE_OBSERVATION","requestIdPattern":"D04_OBSERVATION_READY:{eventRecordId}"},{"messageType":"D04_COMPLETED","phase":"COMPLETED","requestIdPattern":"D04_COMPLETED:{eventRecordId}"}]},
+  "diaryConfig": {"title":"林边的淡蓝线索","businessKeyPattern":"D04:{eventRecordId}"},
+  "factQaConfig": {"intents":[{"code":"BLUE_THREAD","keywords":["淡蓝","细线","线索","魔法"]}]},
+  "displayConfig": {"title":"正在调查淡蓝线索","summary":"它只记录能确认的证据。"}
+}

@@ -1,0 +1,15 @@
+{
+  "storyCode": "D02_INJURED_XIAOLING",
+  "version": 1,
+  "storyName": "受伤的小翎",
+  "handlerKey": "XIAOLING_RELATION",
+  "triggerConfig": {"operator":"AND","rules":[{"operator":"EQ","field":"state.currentStatus","value":"HOME_IDLE"},{"operator":"EXISTS","field":"facts.D01_CLUE"}]},
+  "phaseConfig": {"phases":[{"code":"DISCOVERY_OUTING"},{"code":"AWAITING_HELP_DECISION"},{"code":"HELP_ACTION"},{"code":"COMPLETED"}]},
+  "adviceConfig": {"advice":[{"code":"TAKE_HOME","keywords":["带回来","照顾"]},{"code":"HELP_ON_SITE","keywords":["食物","水","守着"]},{"code":"KEEP_DISTANCE","keywords":["保持距离","别碰"]},{"code":"FOLLOW_YOUR_JUDGMENT","keywords":["自己决定","相信你"]}]},
+  "decisionConfig": {"defaultResult":"FOLLOW_YOUR_JUDGMENT"},
+  "resultConfig": {"effects":[{"effect":"UPDATE_PET_STATE"},{"effect":"UPSERT_NPC_RELATION"},{"effect":"APPEND_FACT"},{"effect":"CREATE_PET_ADVICE"},{"effect":"EXPIRE_PET_ADVICE"},{"effect":"CREATE_PET_EXPERIENCE"},{"effect":"CREATE_ACTIVE_MESSAGE"},{"effect":"CREATE_DIARY"},{"effect":"COMPLETE_EVENT"}]},
+  "messageConfig": {"messages":[{"messageType":"D02_DISCOVERY_DEPARTURE","phase":"DISCOVERY_OUTING","requestIdPattern":"D02_DISCOVERY_DEPARTURE:{eventRecordId}"},{"messageType":"D02_FINAL_RETURN","phase":"COMPLETED","requestIdPattern":"D02_FINAL_RETURN:{eventRecordId}"}]},
+  "diaryConfig": {"title":"小翎","businessKeyPattern":"D02:{eventRecordId}"},
+  "factQaConfig": {"intents":[{"code":"XIAOLING","keywords":["小翎","小鸟","翅膀"]}]},
+  "displayConfig": {"title":"正在等你的建议","summary":"它发现了一只翅膀看起来受伤的小鸟。"}
+}

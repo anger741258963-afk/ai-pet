@@ -1,0 +1,14 @@
+{
+  "storyCode": "TEST_GENERIC_STORY_V1",
+  "version": 1,
+  "storyName": "通用剧情测试",
+  "triggerConfig": {"operator":"EQ","field":"state.currentStatus","value":"HOME_IDLE"},
+  "phaseConfig": {"phases":[{"code":"OBSERVATION"},{"code":"AWAITING_ADVICE"},{"code":"ACTION"},{"code":"COMPLETED"}]},
+  "adviceConfig": {"advice":[{"code":"ONE","keywords":["一"]},{"code":"TWO","keywords":["二"]},{"code":"THREE","keywords":["三"]}]},
+  "decisionConfig": {"defaultResult":"ONE"},
+  "resultConfig": {"effects":[{"effect":"UPDATE_PET_STATE"},{"effect":"CREATE_PET_EXPERIENCE"},{"effect":"CREATE_ACTIVE_MESSAGE"},{"effect":"CREATE_DIARY"},{"effect":"COMPLETE_EVENT"}]},
+  "messageConfig": {"messages":[{"messageType":"TEST_READY","phase":"OBSERVATION","requestIdPattern":"TEST:{eventRecordId}"}]},
+  "diaryConfig": {"title":"通用剧情测试","businessKeyPattern":"TEST:{eventRecordId}"},
+  "factQaConfig": {"intents":[{"code":"TEST_FACT","keywords":["测试"]}]},
+  "displayConfig": {"title":"测试中","summary":"纯配置剧情。"}
+}

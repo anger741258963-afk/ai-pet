@@ -1,0 +1,1 @@
+{"caseId":"user_event_offer_001","userMessage":"我拿到 offer 了","expectedRoute":"USER_EVENT_FEEDBACK","mustNotContain":["不确定"],"maxReplyLength":120}

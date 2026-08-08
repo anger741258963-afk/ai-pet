@@ -1,0 +1,13 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+*.local.env
+server-java/target/
+client-unity/Library/
+client-unity/Temp/
+client-unity/Logs/
+client-unity/Obj/
+client-unity/Builds/
+client-unity/VisualQA*/
+client-unity/UserSettings/

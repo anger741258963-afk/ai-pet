@@ -1,0 +1,128 @@
+spring:
+  application:
+    name: virtual-ai-pet-server
+  datasource:
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/ai_pet?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+  jackson:
+    default-property-inclusion: non_null
+    time-zone: Asia/Shanghai
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: always
+
+logging:
+  level:
+    com.virtualaipet: INFO
+
+virtual-pet:
+  ai:
+    mode: ${VIRTUAL_PET_AI_MODE:template}
+    api-key: ${VIRTUAL_PET_AI_API_KEY:${OPENAI_API_KEY:}}
+    base-url: ${VIRTUAL_PET_AI_BASE_URL:${OPENAI_BASE_URL:https://api.deepseek.com}}
+    model: ${VIRTUAL_PET_AI_MODEL:${OPENAI_MODEL:deepseek-v4-flash}}
+    timeout-ms: ${VIRTUAL_PET_AI_TIMEOUT_MS:10000}
+    pending-timeout-seconds: ${VIRTUAL_PET_AI_PENDING_TIMEOUT_SECONDS:60}
+    temperature: ${VIRTUAL_PET_AI_TEMPERATURE:0.7}
+    input-usd-per-million: ${VIRTUAL_PET_AI_INPUT_COST_PER_MILLION:${OPENAI_INPUT_USD_PER_MILLION:0}}
+    output-usd-per-million: ${VIRTUAL_PET_AI_OUTPUT_COST_PER_MILLION:${OPENAI_OUTPUT_USD_PER_MILLION:0}}
+    provider:
+      global-max-output-tokens: ${VIRTUAL_PET_AI_GLOBAL_MAX_OUTPUT_TOKENS:8192}
+      intent-classifier:
+        max-output-tokens: ${VIRTUAL_PET_AI_INTENT_CLASSIFIER_MAX_OUTPUT_TOKENS:512}
+        retry-max-output-tokens: ${VIRTUAL_PET_AI_INTENT_CLASSIFIER_RETRY_MAX_OUTPUT_TOKENS:1024}
+        thinking-enabled: ${VIRTUAL_PET_AI_INTENT_CLASSIFIER_THINKING_ENABLED:false}
+      chat-reply:
+        max-output-tokens: ${VIRTUAL_PET_AI_CHAT_REPLY_MAX_OUTPUT_TOKENS:1024}
+        retry-max-output-tokens: ${VIRTUAL_PET_AI_CHAT_REPLY_RETRY_MAX_OUTPUT_TOKENS:2048}
+        thinking-enabled: ${VIRTUAL_PET_AI_CHAT_REPLY_THINKING_ENABLED:false}
+      memory-extraction:
+        max-output-tokens: ${VIRTUAL_PET_AI_MEMORY_EXTRACTION_MAX_OUTPUT_TOKENS:1024}
+        retry-max-output-tokens: ${VIRTUAL_PET_AI_MEMORY_EXTRACTION_RETRY_MAX_OUTPUT_TOKENS:2048}
+        thinking-enabled: ${VIRTUAL_PET_AI_MEMORY_EXTRACTION_THINKING_ENABLED:false}
+      structured-output:
+        max-output-tokens: ${VIRTUAL_PET_AI_STRUCTURED_OUTPUT_MAX_OUTPUT_TOKENS:1024}
+        retry-max-output-tokens: ${VIRTUAL_PET_AI_STRUCTURED_OUTPUT_RETRY_MAX_OUTPUT_TOKENS:2048}
+        thinking-enabled: ${VIRTUAL_PET_AI_STRUCTURED_OUTPUT_THINKING_ENABLED:false}
+      complex-reasoning:
+        max-output-tokens: ${VIRTUAL_PET_AI_COMPLEX_REASONING_MAX_OUTPUT_TOKENS:4096}
+        retry-max-output-tokens: ${VIRTUAL_PET_AI_COMPLEX_REASONING_RETRY_MAX_OUTPUT_TOKENS:8192}
+        thinking-enabled: ${VIRTUAL_PET_AI_COMPLEX_REASONING_THINKING_ENABLED:true}
+  chat:
+    max-code-points: ${VIRTUAL_PET_CHAT_MAX_CODE_POINTS:100}
+    max-request-bytes: ${VIRTUAL_PET_CHAT_MAX_REQUEST_BYTES:16384}
+    repetition-ratio: ${VIRTUAL_PET_CHAT_REPETITION_RATIO:0.82}
+    max-context-messages: ${VIRTUAL_PET_CHAT_MAX_CONTEXT_MESSAGES:8}
+    max-context-memories: ${VIRTUAL_PET_CHAT_MAX_CONTEXT_MEMORIES:6}
+    max-context-code-points: ${VIRTUAL_PET_CHAT_MAX_CONTEXT_CODE_POINTS:4000}
+    max-output-code-points: ${VIRTUAL_PET_CHAT_MAX_OUTPUT_CODE_POINTS:1000}
+    plans:
+      free:
+        max-message-code-points: ${VIRTUAL_PET_FREE_CHAT_MAX_MESSAGE_CODE_POINTS:100}
+        daily-limit: ${VIRTUAL_PET_FREE_CHAT_DAILY_LIMIT:30}
+        max-history-messages: ${VIRTUAL_PET_FREE_CHAT_MAX_HISTORY_MESSAGES:20}
+      vip-monthly:
+        max-message-code-points: ${VIRTUAL_PET_VIP_MONTHLY_CHAT_MAX_MESSAGE_CODE_POINTS:300}
+        daily-limit: ${VIRTUAL_PET_VIP_MONTHLY_CHAT_DAILY_LIMIT:100}
+      vip-yearly:
+        max-message-code-points: ${VIRTUAL_PET_VIP_YEARLY_CHAT_MAX_MESSAGE_CODE_POINTS:500}
+        daily-limit: ${VIRTUAL_PET_VIP_YEARLY_CHAT_DAILY_LIMIT:200}
+    rate-limit:
+      per-minute: ${VIRTUAL_PET_CHAT_RATE_PER_MINUTE:10}
+      per-hour: ${VIRTUAL_PET_CHAT_RATE_PER_HOUR:60}
+      repeated-content: ${VIRTUAL_PET_CHAT_REPEAT_LIMIT:3}
+    safety:
+      provider: ${VIRTUAL_PET_CHAT_SAFETY_PROVIDER:auto}
+      model: ${VIRTUAL_PET_CHAT_SAFETY_MODEL:${VIRTUAL_PET_AI_MODEL:${OPENAI_MODEL:deepseek-v4-flash}}}
+      timeout-ms: ${VIRTUAL_PET_CHAT_SAFETY_TIMEOUT_MS:4000}
+      fail-closed: ${VIRTUAL_PET_CHAT_SAFETY_FAIL_CLOSED:true}
+      crisis-emergency-contacts: ${VIRTUAL_PET_CHAT_CRISIS_EMERGENCY_CONTACTS:当地急救电话 120 或报警电话 110}
+      audit-retention-days: ${VIRTUAL_PET_CHAT_SAFETY_AUDIT_RETENTION_DAYS:90}
+  diary:
+    cutoff-hour: ${VIRTUAL_PET_DIARY_CUTOFF_HOUR:21}
+    max-backfill-days: ${VIRTUAL_PET_DIARY_MAX_BACKFILL_DAYS:3}
+    pending-timeout-seconds: ${VIRTUAL_PET_DIARY_PENDING_TIMEOUT_SECONDS:60}
+  auth:
+    secret: ${VIRTUAL_PET_AUTH_SECRET:}
+    ttl-seconds: ${VIRTUAL_PET_AUTH_TTL_SECONDS:2592000}
+  dev-auth:
+    enabled: ${VIRTUAL_PET_DEV_AUTH_ENABLED:false}
+  mock-password-auth:
+    enabled: ${VIRTUAL_PET_MOCK_PASSWORD_AUTH_ENABLED:false}
+  presentation:
+    mode: ${VIRTUAL_PET_PRESENTATION_MODE:TEXT_FIRST}
+  d02:
+    discovery-duration-minutes: ${VIRTUAL_PET_D02_DISCOVERY_DURATION_MINUTES:2}
+    help-duration-minutes: ${VIRTUAL_PET_D02_HELP_DURATION_MINUTES:2}
+  outing:
+    story-duration-seconds: ${PET_STORY_OUTING_DURATION_SECONDS:120}
+    return-sweep-interval-ms: ${PET_NORMAL_OUTING_RETURN_SWEEP_INTERVAL_MS:5000}
+  push:
+    enabled: ${PUSH_ENABLED:false}
+    provider: ${PUSH_PROVIDER:LOGGING}
+    dispatcher-enabled: ${PUSH_DISPATCHER_ENABLED:false}
+    dispatch-interval-ms: ${PUSH_DISPATCH_INTERVAL_MS:5000}
+    dispatch-initial-delay-ms: ${PUSH_DISPATCH_INITIAL_DELAY_MS:5000}
+    batch-size: ${PUSH_BATCH_SIZE:20}
+    lease-seconds: ${PUSH_LEASE_SECONDS:60}
+    max-retries: ${PUSH_MAX_RETRIES:3}
+    daily-limit: ${PUSH_DAILY_LIMIT:3}
+    cooldown-minutes: ${PUSH_COOLDOWN_MINUTES:60}
+    schema-bootstrap-enabled: false
+    default-timezone: Asia/Shanghai
+    default-quiet-start: "22:30:00"
+    default-quiet-end: "08:00:00"
+  analytics:
+    # Formal upgrades use docs/db/migration/V005__p0_analytics_event_service.sql. Runtime DDL is local/test only.
+    schema-bootstrap-enabled: false
+    aggregation-enabled: ${ANALYTICS_AGGREGATION_ENABLED:false}
+    aggregate-cron: ${ANALYTICS_AGGREGATE_CRON:0 10 1 * * *}
+    default-timezone: Asia/Shanghai
+    # Production prices must be explicitly configured after commercial verification; an empty list means UNKNOWN cost.
+    pricing: []

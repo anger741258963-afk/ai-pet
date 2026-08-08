@@ -1,0 +1,10 @@
+virtual-pet:
+  # The controller is also profile-gated, so this never exposes DevClock outside local.
+  dev-clock:
+    enabled: true
+  push:
+    enabled: ${PUSH_ENABLED:true}
+    dispatcher-enabled: ${PUSH_DISPATCHER_ENABLED:true}
+    schema-bootstrap-enabled: true
+  analytics:
+    schema-bootstrap-enabled: true

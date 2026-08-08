@@ -1,0 +1,146 @@
+import 'package:flutter/foundation.dart';
+
+import 'pet_animation_state.dart';
+
+class PetAnimationController extends ChangeNotifier {
+  PetMood _mood = PetMood.idle;
+  bool _talking = false;
+  bool _sleeping = false;
+  PetVisualState _state = PetVisualState.idle;
+  int _tapRevision = 0;
+  int _blinkRevision = 0;
+  bool _disposed = false;
+
+  PetMood get mood => _mood;
+  bool get talking => _talking;
+  bool get sleeping => _sleeping;
+  PetVisualState get state => _state;
+  int get tapRevision => _tapRevision;
+  int get blinkRevision => _blinkRevision;
+  bool get isDisposed => _disposed;
+
+  PetBaseAnimation get baseAnimation => _sleeping
+      ? PetBaseAnimation.sleep
+      : switch (_mood) {
+          PetMood.idle => PetBaseAnimation.idle,
+          PetMood.happy => PetBaseAnimation.happy,
+          PetMood.sad => PetBaseAnimation.sad,
+        };
+
+  void setMood(PetMood value) {
+    if (_disposed) return;
+    final nextState = switch (value) {
+      PetMood.idle => PetVisualState.idle,
+      PetMood.happy => PetVisualState.happy,
+      PetMood.sad => PetVisualState.sad,
+    };
+    _update(mood: value, talking: false, state: _sleeping ? null : nextState);
+  }
+
+  void setTalking(bool value) {
+    if (_disposed || _talking == value) return;
+    _talking = value;
+    if (!_sleeping) {
+      _state = value ? PetVisualState.talking : _stateForMood(_mood);
+    }
+    notifyListeners();
+  }
+
+  void setSleeping(bool value) {
+    if (_disposed || _sleeping == value) return;
+    _sleeping = value;
+    if (value) _talking = false;
+    _state = value ? PetVisualState.sleeping : _stateForMood(_mood);
+    notifyListeners();
+  }
+
+  void tap() {
+    if (_disposed || _sleeping) return;
+    _tapRevision++;
+    notifyListeners();
+  }
+
+  void blink() {
+    if (_disposed || _sleeping) return;
+    _blinkRevision++;
+    notifyListeners();
+  }
+
+  void showIdle() => _show(PetVisualState.idle);
+  void showWatchingUser() => _show(PetVisualState.watchingUser);
+  void showThinking() => _show(PetVisualState.thinking);
+  void showTalking() => _show(PetVisualState.talking);
+  void showHappy() => _show(PetVisualState.happy);
+  void showSad() => _show(PetVisualState.sad);
+  void showSleeping() => _show(PetVisualState.sleeping);
+  void showOuting() => _show(PetVisualState.outing);
+
+  void _show(PetVisualState value) {
+    if (_disposed) return;
+    switch (value) {
+      case PetVisualState.happy:
+        _update(
+          mood: PetMood.happy,
+          talking: false,
+          sleeping: false,
+          state: value,
+        );
+      case PetVisualState.sad:
+        _update(
+          mood: PetMood.sad,
+          talking: false,
+          sleeping: false,
+          state: value,
+        );
+      case PetVisualState.talking:
+        _update(talking: true, sleeping: false, state: value);
+      case PetVisualState.sleeping:
+        _update(talking: false, sleeping: true, state: value);
+      case PetVisualState.idle:
+      case PetVisualState.watchingUser:
+      case PetVisualState.thinking:
+      case PetVisualState.outing:
+        _update(
+          mood: PetMood.idle,
+          talking: false,
+          sleeping: false,
+          state: value,
+        );
+    }
+  }
+
+  void _update({
+    PetMood? mood,
+    bool? talking,
+    bool? sleeping,
+    PetVisualState? state,
+  }) {
+    final nextMood = mood ?? _mood;
+    final nextTalking = talking ?? _talking;
+    final nextSleeping = sleeping ?? _sleeping;
+    final nextState = state ?? _state;
+    if (_mood == nextMood &&
+        _talking == nextTalking &&
+        _sleeping == nextSleeping &&
+        _state == nextState) {
+      return;
+    }
+    _mood = nextMood;
+    _talking = nextTalking;
+    _sleeping = nextSleeping;
+    _state = nextState;
+    notifyListeners();
+  }
+
+  PetVisualState _stateForMood(PetMood value) => switch (value) {
+    PetMood.idle => PetVisualState.idle,
+    PetMood.happy => PetVisualState.happy,
+    PetMood.sad => PetVisualState.sad,
+  };
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}

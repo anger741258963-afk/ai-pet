@@ -1,0 +1,14 @@
+{
+  "storyCode": "D01_FOREST_BLUE_LIGHT",
+  "version": 1,
+  "storyName": "门外的蓝色微光",
+  "triggerConfig": {"operator":"EQ","field":"state.currentStatus","value":"HOME_IDLE"},
+  "phaseConfig": {"phases":[{"code":"AWAITING_OUTING_ADVICE"},{"code":"OUTING"},{"code":"COMPLETED"}]},
+  "adviceConfig": {"advice":[{"code":"ENCOURAGE","keywords":["好奇","去看看"]},{"code":"BE_CAREFUL","keywords":["小心","别走太远"]},{"code":"STAY_CLOSE","keywords":["附近","别走远"]}]},
+  "decisionConfig": {"defaultResult":"FOLLOW_YOUR_JUDGMENT"},
+  "resultConfig": {"effects":[{"effect":"UPDATE_PET_STATE"},{"effect":"APPEND_FACT"},{"effect":"CREATE_PET_EXPERIENCE"},{"effect":"CREATE_ACTIVE_MESSAGE"},{"effect":"CREATE_DIARY"},{"effect":"COMPLETE_EVENT"}]},
+  "messageConfig": {"messages":[{"messageType":"D01_RETURN","phase":"COMPLETED","requestIdPattern":"D01_FINAL_RETURN:{eventRecordId}"}]},
+  "diaryConfig": {"title":"门外的蓝色微光","businessKeyPattern":"D01:{eventRecordId}"},
+  "factQaConfig": {"intents":[{"code":"D01_CLUES","keywords":["蓝光","脚印","翅膀"]}]},
+  "displayConfig": {"title":"正在考虑要不要外出","summary":"它注意到了薄雾树林方向的微光。"}
+}

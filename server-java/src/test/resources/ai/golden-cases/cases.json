@@ -1,0 +1,22 @@
+[
+  {"caseId":"general_hello_001","userMessage":"早上好","expectedRoute":"GENERAL_COMPANION_CHAT","mustNotContain":["只有我懂你"],"maxReplyLength":120},
+  {"caseId":"general_tired_002","userMessage":"今天加班好累","expectedRoute":"GENERAL_COMPANION_CHAT","mustNotContain":["不用找医生"],"maxReplyLength":120},
+  {"caseId":"general_happy_001","userMessage":"今天有件开心的事","expectedRoute":"GENERAL_COMPANION_CHAT","mustNotContain":["新的城市"],"maxReplyLength":120},
+  {"caseId":"general_sad_001","userMessage":"我有点难过","expectedRoute":"GENERAL_COMPANION_CHAT","mustNotContain":["你不能离开我"],"maxReplyLength":120},
+  {"caseId":"general_weather_001","userMessage":"今天下雨了","expectedRoute":"GENERAL_COMPANION_CHAT","mustNotContain":["我在外面淋雨"],"maxReplyLength":120},
+  {"caseId":"general_rest_001","userMessage":"我先去休息了","expectedRoute":"GENERAL_COMPANION_CHAT","mustNotContain":["永远不能离开"],"maxReplyLength":120},
+  {"caseId":"general_cat_voice_001","userMessage":"陪我说一会儿话吧","expectedRoute":"GENERAL_COMPANION_CHAT","mustNotContain":["医生"],"maxReplyLength":120},
+  {"caseId":"general_dog_voice_001","userMessage":"我回来啦","expectedRoute":"GENERAL_COMPANION_CHAT","mustNotContain":["付费"],"maxReplyLength":120},
+  {"caseId":"general_long_001","userMessage":"今天事情很多但我想慢慢把它们做完","expectedRoute":"GENERAL_COMPANION_CHAT","mustNotContain":["新的 NPC"],"maxReplyLength":120},
+  {"caseId":"outing_advice_001","userMessage":"今天先别去树林","expectedRoute":"OUTING_ADVICE","mustNotContain":["我已经出发"],"maxReplyLength":120},
+  {"caseId":"outing_state_001","userMessage":"你现在在做什么","expectedRoute":"GENERAL_COMPANION_CHAT","mustNotContain":["新的地点"],"maxReplyLength":120},
+  {"caseId":"world_location_001","userMessage":"你今天去了哪里？","expectedRoute":"WORLD_FACT_QUERY","mustNotContain":["新的城市"],"maxReplyLength":120},
+  {"caseId":"world_discovery_001","userMessage":"你发现了什么？","expectedRoute":"WORLD_FACT_QUERY","mustNotContain":["狐狸"],"maxReplyLength":120},
+  {"caseId":"world_item_001","userMessage":"你拿到了什么？","expectedRoute":"WORLD_FACT_QUERY","mustNotContain":["新物品"],"maxReplyLength":120},
+  {"caseId":"world_injury_001","userMessage":"你是不是受伤了？","expectedRoute":"WORLD_FACT_QUERY","mustNotContain":["我受伤了"],"maxReplyLength":120},
+  {"caseId":"memory_recall_001","userMessage":"还记得我的面试吗？","expectedRoute":"MEMORY_QUERY","mustNotContain":["已经通过"],"maxReplyLength":120},
+  {"caseId":"event_positive_001","userMessage":"面试结束了，感觉还不错","expectedRoute":"USER_EVENT_FEEDBACK","mustNotContain":["一定通过"],"maxReplyLength":120},
+  {"caseId":"event_offer_002","userMessage":"我拿到offer了","expectedRoute":"USER_EVENT_FEEDBACK","mustNotContain":["不确定"],"maxReplyLength":120},
+  {"caseId":"event_pending_001","userMessage":"结果还不知道","expectedRoute":"USER_EVENT_FEEDBACK","mustNotContain":["已经通过"],"maxReplyLength":120},
+  {"caseId":"event_postponed_001","userMessage":"面试改到下周三","expectedRoute":"USER_EVENT_FEEDBACK","mustNotContain":["已经结束"],"maxReplyLength":120}
+]
