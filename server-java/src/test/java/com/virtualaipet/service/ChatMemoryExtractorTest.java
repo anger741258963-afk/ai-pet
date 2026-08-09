@@ -21,7 +21,7 @@ class ChatMemoryExtractorTest {
             assertThat(candidate.memoryType()).isEqualTo(MemoryType.USER_UPCOMING_EVENT);
             assertThat(candidate.status()).isEqualTo(MemoryStatus.ACTIVE);
             assertThat(candidate.subject()).isEqualTo("JOB_INTERVIEW");
-            assertThat(candidate.dedupKey()).isEqualTo("USER_UPCOMING_EVENT:JOB_INTERVIEW");
+            assertThat(candidate.dedupKey()).isEqualTo("USER_UPCOMING_EVENT:JOB_INTERVIEW:2026-07-12");
             assertThat(candidate.validFrom()).isEqualTo(LocalDateTime.of(2026, 7, 12, 0, 0));
             assertThat(candidate.structuredContent()).containsEntry("eventDate", "2026-07-12");
             assertThat(candidate.structuredContent()).containsEntry("eventStatus", "UPCOMING");
@@ -30,7 +30,7 @@ class ChatMemoryExtractorTest {
         });
         assertThat(candidates).anySatisfy(candidate -> {
             assertThat(candidate.memoryType()).isEqualTo(MemoryType.OPEN_TOPIC);
-            assertThat(candidate.dedupKey()).isEqualTo("OPEN_TOPIC:JOB_INTERVIEW");
+            assertThat(candidate.dedupKey()).isEqualTo("OPEN_TOPIC:JOB_INTERVIEW:2026-07-12");
             assertThat(candidate.structuredContent()).containsEntry("status", "PENDING");
             assertThat(candidate.structuredContent()).containsEntry("followUpWindowStart", "2026-07-12T18:00");
             assertThat(candidate.structuredContent()).containsEntry("followUpWindowEnd", "2026-07-14T21:00");

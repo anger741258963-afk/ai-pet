@@ -32,6 +32,31 @@ class AppConfig {
   bool get isDevelopment =>
       environment == 'local' || environment == 'dev' || environment == 'test';
 
+  void validateForStartup() {
+    const supportedEnvironments = {'local', 'dev', 'test', 'production'};
+    if (!supportedEnvironments.contains(environment)) {
+      throw StateError('Unsupported APP_ENV: $environment');
+    }
+
+    final uri = Uri.tryParse(apiBaseUrl);
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
+      throw StateError('API_BASE_URL must be an absolute URL.');
+    }
+    if (environment != 'production') return;
+
+    final host = uri.host.toLowerCase();
+    final isLoopback =
+        host == 'localhost' ||
+        host == '127.0.0.1' ||
+        host == '::1' ||
+        host == '10.0.2.2';
+    if (uri.scheme != 'https' || isLoopback) {
+      throw StateError(
+        'production requires a non-loopback HTTPS API_BASE_URL.',
+      );
+    }
+  }
+
   /// Keeps exactly one `/api` prefix for all HTTP clients.
   static String normalizeApiBaseUrl(String rawValue) {
     final raw = rawValue.trim();

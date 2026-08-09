@@ -202,6 +202,11 @@ class ChatState extends ChangeNotifier {
       localOnly: true,
       deliveryStatus: ChatMessageDeliveryStatus.sending,
       source: source,
+      eventRecordId: eventRecordId,
+      notificationId: notificationId,
+      openTopicId: openTopicId,
+      memoryId: memoryId,
+      optionCode: optionCode,
     );
     messages = deduplicateMessages([...messages, localUser]);
     _beginSend(requestId);
@@ -233,6 +238,11 @@ class ChatState extends ChangeNotifier {
       failed.content,
       requestId: requestId,
       source: failed.source,
+      eventRecordId: failed.eventRecordId,
+      notificationId: failed.notificationId,
+      openTopicId: failed.openTopicId,
+      memoryId: failed.memoryId,
+      optionCode: failed.optionCode,
     );
     _beginSend(requestId);
     return _performSend(

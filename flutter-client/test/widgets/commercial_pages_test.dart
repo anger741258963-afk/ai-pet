@@ -30,6 +30,7 @@ void main() {
       '/profile/privacy': const Key('privacy-data-page'),
       '/profile/account': const Key('account-settings-page'),
       '/profile/about': const Key('about-page'),
+      '/settings': const Key('settings-page'),
     };
 
     for (final entry in routes.entries) {
@@ -104,6 +105,102 @@ void main() {
     expect(find.text('关系变化 · +30'), findsOneWidget);
     expect(find.text('小翎愿意接受帮助'), findsOneWidget);
     expect(find.text('状态 · 正在湖边小屋休息恢复'), findsOneWidget);
+  });
+
+  testWidgets(
+    'opening a completed result persists read state and clears event attention',
+    (tester) async {
+      final gateway = FakePetGateway()
+        ..currentEvent = const EventView(
+          recordId: 11,
+          dayIndex: 1,
+          title: '门外的蓝色微光',
+          description: '它从树林回来了。',
+          status: 'COMPLETED',
+          options: [],
+          resultText: '它记下了这段经历。',
+        )
+        ..currentState = const PetStateView(
+          petNo: 'PET_001',
+          location: 'LAKE_HOUSE',
+          action: 'SIT',
+          status: 'HOME_IDLE',
+          energy: 70,
+          mood: 65,
+          proactiveMessage: ProactiveMessageView(
+            type: 'EVENT_RETURN',
+            content: '我从树林回来了。',
+            navigationTarget: ProactiveNavigationTargetView(
+              type: ProactiveNavigationType.historicalEvent,
+              eventRecordId: 11,
+            ),
+          ),
+        );
+      final services = await authenticatedServices(gateway);
+      await tester.pumpWidget(VirtualPetApp(services: services));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('聊天'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('chat-completed-event')), findsOneWidget);
+
+      GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/events/11');
+      await tester.pumpAndSettle();
+      expect(gateway.markEventReadCalls, 1);
+
+      GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/chat');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('chat-completed-event')), findsNothing);
+    },
+  );
+
+  testWidgets('failed result read stays unread and retries once on resume', (
+    tester,
+  ) async {
+    final gateway = FakePetGateway()
+      ..markEventReadFailure = StateError('network')
+      ..currentEvent = const EventView(
+        recordId: 11,
+        dayIndex: 2,
+        title: '受伤的小翎',
+        description: '它照顾了小翎。',
+        status: 'COMPLETED',
+        options: [],
+        petDecision: 'STAY',
+        resultText: '它记下了这段经历。',
+      )
+      ..currentState = const PetStateView(
+        petNo: 'PET_001',
+        location: 'LAKE_HOUSE',
+        action: 'SIT',
+        status: 'HOME_IDLE',
+        energy: 70,
+        mood: 65,
+        proactiveMessage: ProactiveMessageView(
+          type: 'EVENT_RETURN',
+          content: '我从树林回来了。',
+          navigationTarget: ProactiveNavigationTargetView(
+            type: ProactiveNavigationType.historicalEvent,
+            eventRecordId: 11,
+          ),
+        ),
+      );
+    final services = await authenticatedServices(gateway);
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pumpAndSettle();
+
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/events/11');
+    await tester.pumpAndSettle();
+    expect(gateway.markEventReadCalls, 1);
+    expect(services.event.readSyncError, isNotNull);
+    expect(gateway.currentEvent.isResultRead, isFalse);
+
+    gateway.markEventReadFailure = null;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(gateway.markEventReadCalls, 2);
+    expect(services.event.readSyncError, isNull);
+    expect(gateway.currentEvent.isResultRead, isTrue);
   });
 
   testWidgets(

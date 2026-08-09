@@ -36,6 +36,19 @@ class UiFactTextTest {
     }
 
     @Test
+    void completedEventReadStateIsIndependentFromItsBusinessStatus() {
+        var unread = new ApiModels.EventView(1L, "D01_FOREST_BLUE_LIGHT", 1, "标题", "描述",
+            "COMPLETED", List.of(), null, null, "结果", null, false, null);
+        var read = new ApiModels.EventView(1L, "D01_FOREST_BLUE_LIGHT", 1, "标题", "描述",
+            "COMPLETED", List.of(), null, null, "结果", null, false, java.time.LocalDateTime.now());
+
+        assertThat(unread.status()).isEqualTo("COMPLETED");
+        assertThat(unread.resultReadAt()).isNull();
+        assertThat(read.status()).isEqualTo("COMPLETED");
+        assertThat(read.resultReadAt()).isNotNull();
+    }
+
+    @Test
     void mapsPersistedLocationCodesToUserFacingNames() {
         assertThat(UiFactText.location("MIST_FOREST_EDGE")).isEqualTo("薄雾树林边缘");
         assertThat(UiFactText.location("UNMAPPED_INTERNAL_CODE")).isNull();

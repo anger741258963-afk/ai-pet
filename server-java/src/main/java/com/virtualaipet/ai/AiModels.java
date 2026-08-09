@@ -6,7 +6,15 @@ public final class AiModels {
     private AiModels() {}
 
     public record PetGeneratedContent(String summary, String petSpeech, String diaryDraft,
-                                      String emotion, String suggestedAction) {}
+                                      String emotion, String suggestedAction, List<Long> usedMemoryIds) {
+        public PetGeneratedContent(String summary, String petSpeech, String diaryDraft,
+                                   String emotion, String suggestedAction) {
+            this(summary, petSpeech, diaryDraft, emotion, suggestedAction, List.of());
+        }
+        public PetGeneratedContent {
+            usedMemoryIds = usedMemoryIds == null ? List.of() : List.copyOf(usedMemoryIds);
+        }
+    }
 
     public record GenerationUsage(long inputTokens, long outputTokens, long totalTokens,
                                   long estimatedCostMicros, long reasoningTokens) {

@@ -37,12 +37,14 @@ public class ReliableActionService {
     private final ChatMemoryExtractor extractor;
     private final PetMemoryService memories;
     private final AnalyticsEventService analytics;
+    private final SideEffectSafetyGate safetyGate;
 
     public ReliableActionService(JdbcTemplate jdbc, ObjectMapper json,
                                  ConversationUnderstandingService understanding,
                                  CapabilityRegistry registry, NormalOutingService outings,
                                  PetCareService care, ChatMemoryExtractor extractor,
-                                 PetMemoryService memories, AnalyticsEventService analytics) {
+                                 PetMemoryService memories, AnalyticsEventService analytics,
+                                 SideEffectSafetyGate safetyGate) {
         this.jdbc = jdbc;
         this.json = json;
         this.understanding = understanding;
@@ -52,18 +54,40 @@ public class ReliableActionService {
         this.extractor = extractor;
         this.memories = memories;
         this.analytics = analytics;
+        this.safetyGate = safetyGate;
     }
 
     public boolean requiresReliableRoute(String message) {
-        ActionType action = understanding.action(message).actionType();
+        return requiresReliableRoute(understand(message));
+    }
+
+    public Understanding understand(String message) {
+        return understanding.understand(message, List.of());
+    }
+
+    public boolean requiresReliableRoute(Understanding understood) {
+        ActionType action = understood.actionRequest().actionType();
         return action != ActionType.NONE
             && !List.of(ActionType.GET_CURRENT_LOCATION, ActionType.GET_CURRENT_STATE,
                 ActionType.GET_EVENT_STATUS, ActionType.EVENT_SUGGEST).contains(action);
     }
 
+    /** Story engines own their detailed choice matcher; this gate owns semantic authorization. */
+    public boolean allowsEventAdvice(RealitySnapshot reality, String message, boolean eventMatcherAccepted) {
+        Understanding understood = understanding.understandEventAdvice(message, List.of(), eventMatcherAccepted);
+        CapabilityDecision capability = registry.decide(
+            new ActionRequest(ActionType.EVENT_SUGGEST, Map.of(), 0.96, message), reality);
+        return capability.canExecute() && safetyGate.eventAdvice(understood, eventMatcherAccepted).allowed();
+    }
+
     public Optional<ActionResult> execute(RealitySnapshot reality, String message, long sourceMessageId) {
-        Understanding understood = understanding.understand(message, List.of());
-        ActionRequest request = understood.actionRequest();
+        return execute(reality, understand(message), sourceMessageId, null);
+    }
+
+    /** Executes a previously parsed semantic decision; explicit UI identity always wins fuzzy matching. */
+    public Optional<ActionResult> execute(RealitySnapshot reality, Understanding understood,
+                                         long sourceMessageId, Long explicitMemoryId) {
+        ActionRequest request = withExplicitMemoryId(understood.actionRequest(), explicitMemoryId);
         if (request.actionType() == ActionType.NONE || request.actionType() == ActionType.EVENT_SUGGEST
             || List.of(ActionType.GET_CURRENT_LOCATION, ActionType.GET_CURRENT_STATE,
                 ActionType.GET_EVENT_STATUS).contains(request.actionType())) return Optional.empty();
@@ -75,6 +99,10 @@ public class ReliableActionService {
                 "emotion", understood.emotion().name(), "strategy", understood.strategy().name())));
 
         CapabilityDecision decision = registry.decide(request, reality);
+        SideEffectSafetyGate.GateDecision gate = safetyGate.decide(understood, request, decision.capability());
+        if (!gate.allowed()) {
+            decision = new CapabilityDecision(decision.capability(), false, ActionStatus.REJECTED, gate.reasonCode());
+        }
         recordDecision(reality, sourceMessageId, request, decision);
         if (!decision.canExecute()) {
             ActionResult result = new ActionResult(request.actionType(), decision.status(), decision.reasonCode(),
@@ -98,6 +126,14 @@ public class ReliableActionService {
         };
         recordResult(reality, sourceMessageId, result);
         return Optional.of(result);
+    }
+
+    private ActionRequest withExplicitMemoryId(ActionRequest request, Long explicitMemoryId) {
+        if (explicitMemoryId == null || (request.actionType() != ActionType.MEMORY_FORGET
+            && request.actionType() != ActionType.MEMORY_UPDATE)) return request;
+        Map<String, String> parameters = new LinkedHashMap<>(request.parameters());
+        parameters.put("targetMemoryId", explicitMemoryId.toString());
+        return new ActionRequest(request.actionType(), parameters, request.confidence(), request.sourceMessage());
     }
 
     private ActionResult recall(RealitySnapshot reality) {
@@ -195,15 +231,24 @@ public class ReliableActionService {
 
     private ActionResult forget(RealitySnapshot reality, ActionRequest request) {
         String query = request.parameters().getOrDefault("query", "").trim();
-        List<Long> ids = jdbc.query("""
+        Long targetId = targetMemoryId(request);
+        List<Long> ids = targetId == null ? jdbc.query("""
             SELECT id FROM pet_memory
             WHERE pet_id=? AND memory_status='ACTIVE' AND is_user_confirmed=1
               AND sensitivity_level<>'SENSITIVE'
               AND (subject LIKE ? OR CAST(structured_content AS CHAR) LIKE ?)
             ORDER BY updated_at DESC LIMIT 8 FOR UPDATE
-            """, (rs, row) -> rs.getLong(1), reality.petId(), "%" + query + "%", "%" + query + "%");
+            """, (rs, row) -> rs.getLong(1), reality.petId(), "%" + query + "%", "%" + query + "%")
+            : jdbc.query("""
+                SELECT id FROM pet_memory
+                WHERE id=? AND pet_id=? AND memory_status='ACTIVE' AND is_user_confirmed=1
+                  AND sensitivity_level<>'SENSITIVE' FOR UPDATE
+                """, (rs, row) -> rs.getLong(1), targetId, reality.petId());
         if (ids.isEmpty()) return new ActionResult(ActionType.MEMORY_FORGET, ActionStatus.CONFLICT,
             "MEMORY_NOT_FOUND", facts(reality), "我没有找到一条能可靠对应“" + query + "”的记忆，所以没有删除任何内容。");
+        if (ids.size() > 1) return new ActionResult(ActionType.MEMORY_FORGET, ActionStatus.MISSING_INFORMATION,
+            "MEMORY_TARGET_AMBIGUOUS", mergeFacts(reality, Map.of("candidateMemoryIds", join(ids))),
+            "我找到了几条都可能对应“" + query + "”的记忆。请先选中具体一条，我不会批量忘掉。 ".trim());
         int changed = jdbc.update("UPDATE pet_memory SET memory_status='FORGOTTEN',valid_until=?,version=version+1,updated_at=? "
             + "WHERE pet_id=? AND id IN (" + String.join(",", java.util.Collections.nCopies(ids.size(), "?")) + ") AND memory_status='ACTIVE'",
             args(reality.currentTime(), reality.currentTime(), reality.petId(), ids));
@@ -216,15 +261,28 @@ public class ReliableActionService {
     private ActionResult correct(RealitySnapshot reality, ActionRequest request) {
         String oldValue = request.parameters().getOrDefault("oldValue", "");
         String newValue = request.parameters().getOrDefault("newValue", "");
-        List<MemoryRow> rows = jdbc.query("""
+        Long targetId = targetMemoryId(request);
+        List<MemoryRow> rows = targetId == null ? jdbc.query("""
             SELECT id,memory_type,CAST(structured_content AS CHAR) content,valid_from,valid_until
             FROM pet_memory WHERE pet_id=? AND memory_status='ACTIVE' AND is_user_confirmed=1
               AND sensitivity_level<>'SENSITIVE' AND CAST(structured_content AS CHAR) LIKE ?
             ORDER BY updated_at DESC LIMIT 8 FOR UPDATE
             """, (rs, row) -> new MemoryRow(rs.getLong(1), rs.getString(2), rs.getString(3),
-            timestamp(rs.getTimestamp(4)), timestamp(rs.getTimestamp(5))), reality.petId(), "%" + oldValue + "%");
+            timestamp(rs.getTimestamp(4)), timestamp(rs.getTimestamp(5))), reality.petId(), "%" + oldValue + "%")
+            : jdbc.query("""
+                SELECT id,memory_type,CAST(structured_content AS CHAR) content,valid_from,valid_until
+                FROM pet_memory WHERE id=? AND pet_id=? AND memory_status='ACTIVE'
+                  AND is_user_confirmed=1 AND sensitivity_level<>'SENSITIVE' FOR UPDATE
+                """, (rs, row) -> new MemoryRow(rs.getLong(1), rs.getString(2), rs.getString(3),
+                timestamp(rs.getTimestamp(4)), timestamp(rs.getTimestamp(5))), targetId, reality.petId());
         if (rows.isEmpty()) return new ActionResult(ActionType.MEMORY_UPDATE, ActionStatus.CONFLICT,
             "MEMORY_NOT_FOUND", facts(reality), "你说得对，不过我没有找到那条旧记忆，所以没有擅自改动别的内容。");
+        if (rows.size() > 1) {
+            List<Long> ids = rows.stream().map(MemoryRow::id).toList();
+            return new ActionResult(ActionType.MEMORY_UPDATE, ActionStatus.MISSING_INFORMATION,
+                "MEMORY_TARGET_AMBIGUOUS", mergeFacts(reality, Map.of("candidateMemoryIds", join(ids))),
+                "我找到了几条都可能对应“" + oldValue + "”的记忆。请先选中具体一条，我不会批量修改。");
+        }
         int changed = 0;
         for (MemoryRow row : rows) {
             Map<String, Object> value = read(row.content());
@@ -248,6 +306,21 @@ public class ReliableActionService {
             ? success(ActionType.MEMORY_UPDATE, "MEMORY_CORRECTED", Map.of("updatedCount", String.valueOf(changed), "newValue", newValue),
                 "你说得对，我已经把“" + oldValue + "”改成“" + newValue + "”了。")
             : failed(ActionType.MEMORY_UPDATE, "MEMORY_UPDATE_NOT_PERSISTED", "这次修正没有真正保存成功，我不会假装已经改好。");
+    }
+
+    private Map<String, String> mergeFacts(RealitySnapshot reality, Map<String, String> extra) {
+        Map<String, String> value = new LinkedHashMap<>(facts(reality));
+        value.putAll(extra);
+        return Map.copyOf(value);
+    }
+
+    private Long targetMemoryId(ActionRequest request) {
+        try {
+            String value = request.parameters().get("targetMemoryId");
+            return value == null || value.isBlank() ? null : Long.valueOf(value);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private void recordDecision(RealitySnapshot reality, long messageId, ActionRequest request, CapabilityDecision decision) {

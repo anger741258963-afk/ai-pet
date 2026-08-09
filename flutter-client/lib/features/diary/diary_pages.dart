@@ -415,18 +415,22 @@ class _DiaryDetailPageState extends State<DiaryDetailPage> {
       title: '共同回忆',
       fallbackLocation: '/memories',
       actions: [
-        IconButton(
-          key: const Key('diary-favorite-button'),
-          tooltip: favorite ? '取消收藏' : '收藏',
-          onPressed: diary == null || favoriteLoading
-              ? null
-              : () => _toggleFavorite(context, !favorite),
-          icon: favoriteLoading
-              ? const SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Icon(favorite ? Icons.bookmark : Icons.bookmark_border),
+        Semantics(
+          button: true,
+          label: favorite ? '已收藏' : '收藏这段回忆',
+          child: IconButton(
+            key: const Key('diary-favorite-button'),
+            tooltip: favorite ? '已收藏' : '收藏',
+            onPressed: diary == null || favoriteLoading
+                ? null
+                : () => _toggleFavorite(context, !favorite),
+            icon: favoriteLoading
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(favorite ? Icons.bookmark : Icons.bookmark_border),
+          ),
         ),
       ],
       body: state.detailLoading
@@ -444,59 +448,7 @@ class _DiaryDetailPageState extends State<DiaryDetailPage> {
                 AppSpacing.page,
                 AppSpacing.xl,
               ),
-              children: [
-                AppCard(
-                  padding: const EdgeInsets.all(AppSpacing.xl),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        diary.createdAt == null
-                            ? AppDateFormatter.dateFromIso(diary.diaryDate)
-                            : AppDateFormatter.relative(diary.createdAt!),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        diary.title,
-                        style: Theme.of(context).textTheme.headlineMedium,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      PetStatusChip(label: '当时情绪 · ${diary.naturalEmotion}'),
-                      const SizedBox(height: AppSpacing.xl),
-                      Text(
-                        diary.content,
-                        style: Theme.of(context).textTheme.bodyLarge,
-                      ),
-                    ],
-                  ),
-                ),
-                for (final event in diary.events.where(
-                  (event) => event.hasPresentationInfo,
-                )) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  _DiaryEventCard(event: event, diaryContent: diary.content),
-                ],
-                for (final moment in diary.userMoments) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  _DiaryUserMomentCard(moment: moment),
-                ],
-                if (diary.sharedMoments.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  AppCard(
-                    color: AppColors.peach,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SectionHeader(title: '那天留下的线索或记忆'),
-                        const SizedBox(height: AppSpacing.sm),
-                        for (final moment in diary.sharedMoments)
-                          _DiaryFactLine(text: moment),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
+              children: [SharedMemoryStoryView(diary: diary)],
             ),
     );
   }
@@ -520,90 +472,134 @@ class _DiaryDetailPageState extends State<DiaryDetailPage> {
   }
 }
 
-class _DiaryEventCard extends StatelessWidget {
-  const _DiaryEventCard({required this.event, required this.diaryContent});
+class SharedMemoryStoryView extends StatelessWidget {
+  const SharedMemoryStoryView({super.key, required this.diary});
 
-  final DiaryEventDetailView event;
-  final String diaryContent;
-
-  @override
-  Widget build(BuildContext context) => AppCard(
-    color: AppColors.lilac,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (event.userAdvice != null)
-          _DiaryDetailLine(label: '你的建议', value: event.userAdvice!),
-        if (event.userAdvice != null) const SizedBox(height: AppSpacing.sm),
-        if (event.petDecision != null)
-          _DiaryDetailLine(label: '我的选择', value: event.petDecision!),
-        if (event.petDecision != null) const SizedBox(height: AppSpacing.sm),
-        if (event.resultText != null &&
-            _isDistinctFromDiary(event.resultText!, diaryContent))
-          _DiaryDetailLine(label: '事件结果', value: event.resultText!),
-        if (event.location != null && event.resultText == null)
-          _DiaryDetailLine(
-            label: '事件结果',
-            value: '我到了${event.location}，随后回到了家。',
-          ),
-        if (event.hasNpcChange) ...[
-          const Divider(height: AppSpacing.xl),
-          _DiaryDetailLine(
-            label: event.npcName ?? '小翎',
-            value: [
-              event.npcStatus,
-              event.npcLocation,
-            ].whereType<String>().join('·'),
-          ),
-        ],
-        if (event.newFacts.isNotEmpty) ...[
-          const Divider(height: AppSpacing.xl),
-          Text('留下的线索', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          for (final fact in event.newFacts) _DiaryFactLine(text: fact),
-        ],
-      ],
-    ),
-  );
-}
-
-class _DiaryUserMomentCard extends StatelessWidget {
-  const _DiaryUserMomentCard({required this.moment});
-
-  final DiaryUserMomentView moment;
+  final DiaryDetailView diary;
 
   @override
-  Widget build(BuildContext context) => AppCard(
-    color: AppColors.peach,
-    child: Column(
+  Widget build(BuildContext context) {
+    final events = diary.events
+        .where((event) => event.hasPresentationInfo)
+        .toList();
+    final outcomes = <String>[
+      for (final event in events)
+        if (event.resultText != null && event.resultText!.trim().isNotEmpty)
+          event.resultText!.trim(),
+      for (final moment in diary.userMoments)
+        if (moment.outcome != null && moment.outcome!.trim().isNotEmpty)
+          moment.outcome!.trim(),
+    ];
+    return Column(
+      key: const Key('shared-memory-story-view'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(title: '你的重要时刻'),
+        Text(
+          AppDateFormatter.dateFromIso(diary.diaryDate),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
         const SizedBox(height: AppSpacing.sm),
-        if (moment.summary != null) Text(moment.summary!),
-        if (moment.outcome != null) ...[
-          const SizedBox(height: AppSpacing.xs),
-          Text('结果 · ${moment.outcome}'),
+        Text(diary.title, style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: AppSpacing.sm),
+        PetStatusChip(label: diary.naturalEmotion),
+        const SizedBox(height: AppSpacing.xl),
+        Text('那天发生了什么', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: AppSpacing.sm),
+        if (diary.content.trim().isNotEmpty)
+          Text(
+            diary.content,
+            key: const Key('shared-memory-narrative'),
+            style: Theme.of(context).textTheme.bodyLarge,
+          ),
+        for (final event in events) ...[
+          if (event.location != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            PetStatusChip(label: event.location!),
+          ],
+          if (event.userAdvice != null &&
+              _isDistinctFromDiary(event.userAdvice!, diary.content)) ...[
+            const SizedBox(height: AppSpacing.md),
+            _EditorialFact(label: '你当时说', value: event.userAdvice!),
+          ],
+          if (event.petDecision != null &&
+              event.petDecision != event.userAdvice &&
+              _isDistinctFromDiary(event.petDecision!, diary.content)) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _EditorialFact(label: '它最后选择', value: event.petDecision!),
+          ],
         ],
-        if (moment.naturalEmotion != null) ...[
-          const SizedBox(height: AppSpacing.xs),
-          Text('当时心情 · ${moment.naturalEmotion}'),
+        for (final moment in diary.userMoments) ...[
+          if (moment.summary != null &&
+              _isDistinctFromDiary(moment.summary!, diary.content)) ...[
+            const SizedBox(height: AppSpacing.md),
+            Text(moment.summary!, style: Theme.of(context).textTheme.bodyLarge),
+          ],
+        ],
+        if (outcomes.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.xl),
+          Text('后来', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.sm),
+          for (final outcome in outcomes)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: Text(
+                outcome,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+            ),
+        ],
+        if (events.any(
+              (event) => event.hasNpcChange || event.newFacts.isNotEmpty,
+            ) ||
+            diary.sharedMoments.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.lg),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: AppColors.peach.withValues(alpha: .56),
+              borderRadius: BorderRadius.circular(AppRadii.medium),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('那天留下的记忆', style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: AppSpacing.sm),
+                for (final event in events) ...[
+                  if (event.hasNpcChange)
+                    _DiaryFactLine(
+                      text: [event.npcName, event.npcStatus, event.npcLocation]
+                          .whereType<String>()
+                          .where((value) => value.isNotEmpty)
+                          .join(' · '),
+                    ),
+                  for (final fact in event.newFacts) _DiaryFactLine(text: fact),
+                ],
+                for (final moment in diary.sharedMoments)
+                  _DiaryFactLine(text: moment),
+              ],
+            ),
+          ),
         ],
       ],
-    ),
-  );
+    );
+  }
 }
 
-class _DiaryDetailLine extends StatelessWidget {
-  const _DiaryDetailLine({required this.label, required this.value});
+class _EditorialFact extends StatelessWidget {
+  const _EditorialFact({required this.label, required this.value});
 
   final String label;
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-    child: Text('$label · $value'),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: Theme.of(context).textTheme.bodySmall),
+      const SizedBox(height: AppSpacing.xxs),
+      Text(value),
+    ],
   );
 }
 

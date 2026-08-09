@@ -94,6 +94,7 @@ void main() {
       },
       'pendingDecision': {
         'eventRecordId': 9,
+        'eventId': 'D01_FOREST_BLUE_LIGHT',
         'type': 'OUTING_PROPOSAL',
         'content': '要去看看吗？',
         'quickReplies': [
@@ -105,6 +106,7 @@ void main() {
     expect(state.displayTitle, '正在观察');
     expect(state.proactiveMessage?.content, '我回来了。');
     expect(state.pendingDecision?.quickReplies.single.text, '小心一点');
+    expect(state.pendingDecision?.eventId, 'D01_FOREST_BLUE_LIGHT');
     expect(state.statusLine, '在薄雾树林考虑要不要外出');
     expect(state.scene?.family, 'MIST_FOREST');
     expect(state.scene?.timePeriod, 'SUNSET');
@@ -117,6 +119,24 @@ void main() {
     expect(state.displayDescription, isNotEmpty);
   });
 
+  test('pet state parses one structured home insight target', () {
+    final state = PetStateView.fromJson({
+      'petNo': 'PET_1',
+      'latestInsight': {
+        'id': 19,
+        'type': 'PET_PREFERENCE_DISCOVERED',
+        'title': '关于栗子的新发现',
+        'text': '它好像越来越喜欢和你一起玩了。',
+        'targetType': 'PET_PREFERENCES',
+        'targetId': 19,
+      },
+    });
+
+    expect(state.latestInsight?.id, 19);
+    expect(state.latestInsight?.targetType, 'PET_PREFERENCES');
+    expect(state.latestInsight?.text, '它好像越来越喜欢和你一起玩了。');
+  });
+
   test(
     'profile overview keeps profile and growth facts in one server model',
     () {
@@ -127,10 +147,22 @@ void main() {
           'personalityDisplayName': '温柔',
           'personalityDescription': '认真听你说话。',
           'companionDays': 12,
-          'relationshipStageDisplayName': '开始熟悉',
+          'relationshipStageDisplayName': '正在慢慢熟悉彼此',
           'relationshipStageDescription': '正在形成自己的生活节奏。',
         },
-        'growth': {'sharedMemoryCount': 2, 'completedExperienceCount': 1},
+        'growth': {
+          'sharedMemoryCount': 2,
+          'confirmedMemoryCount': 3,
+          'completedExperienceCount': 1,
+        },
+        'latestSharedMemory': {
+          'memoryId': 8,
+          'title': '门外的蓝色微光',
+          'summary': '它把看见的微光告诉了你。',
+          'displaySummary': '你和栗子一起在门外看见了蓝色微光。',
+          'occurredAt': '2026-07-18T09:00:00+08:00',
+        },
+        'latestRelationshipMemory': {'group': '关于你', 'content': '你喜欢安静的地方。'},
         'milestones': [
           {
             'milestoneId': 'MEM_8',
@@ -139,12 +171,23 @@ void main() {
             'relatedMemoryId': 8,
           },
         ],
+        'preferences': [
+          {'id': 4, 'level': 'LIKE', 'text': '安静地陪伴'},
+        ],
       });
 
       expect(overview.pet.companionDays, 12);
       expect(overview.growth.sharedMemoryCount, 2);
+      expect(overview.growth.confirmedMemoryCount, 3);
+      expect(overview.latestSharedMemory?.memoryId, 8);
+      expect(overview.latestSharedMemory?.summary, '它把看见的微光告诉了你。');
+      expect(overview.latestSharedMemory?.displaySummary, '你和栗子一起在门外看见了蓝色微光。');
+      expect(overview.latestRelationshipMemory?.group, '关于你');
+      expect(overview.latestRelationshipMemory?.content, '你喜欢安静的地方。');
       expect(overview.milestones.single.relatedMemoryId, 8);
       expect(overview.milestones.single.relatedEventRecordId, isNull);
+      expect(overview.preferences.single.text, '安静地陪伴');
+      expect(overview.preferences.single.level, 'LIKE');
     },
   );
 

@@ -70,4 +70,13 @@ class PetProfileSettingsServiceTest {
     void memoryCommandIsNeverTreatedAsGenderConfirmation() {
         assertThat(service.resolve(7L, "UNSPECIFIED", "把这件事记下来", 34L, now)).isNull();
     }
+
+    @Test
+    void profileQuestionsNeverCreateOrConfirmAChange() {
+        assertThat(service.resolve(7L, "UNSPECIFIED", "你是弟弟吗？", 35L, now).intent().name())
+            .isEqualTo("PET_GENDER_QUERY");
+        assertThat(service.resolve(7L, "UNSPECIFIED", "确认设置了吗？", 36L, now).intent().name())
+            .isEqualTo("PET_GENDER_QUERY");
+        verify(jdbc, never()).update(any(String.class), any(Object[].class));
+    }
 }

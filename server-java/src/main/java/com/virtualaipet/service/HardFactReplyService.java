@@ -36,7 +36,7 @@ public class HardFactReplyService {
         String text = lower(message);
         return contains(text, "你叫什么", "你叫啥", "你的名字", "我给你取", "你是谁", "猫还是狗", "什么动物", "你是猫吗", "你是狗吗", "是不是猫", "是不是狗",
             "我叫什么", "知道我的名字", "怎么称呼我", "叫我什么", "我几岁", "住哪里", "做什么", "认识我吗", "你在哪", "在哪里", "当前地点", "当前位置", "当前的位置", "现在的位置", "当前所在", "在哪儿", "什么地方", "跑去哪", "在干嘛", "当前行为", "当前动作", "当前活动", "现在的行为", "现在的动作", "此刻在做", "正在干什么",
-            "回家了吗", "还在外面", "累不累", "心情怎么样", "在睡觉", "今天几号", "星期几", "现在几点", "明天是哪天",
+            "回家了吗", "你回来了吗", "你回来没有", "你已经回来", "你是不是回来", "还没回来吗", "回家没有", "还在外面", "累不累", "心情怎么样", "心情好吗", "开心吗", "感觉怎么样", "睡了吗", "在睡觉", "今天几号", "星期几", "现在几点", "明天是哪天",
             "最近发生", "最近的事", "当前事件", "今天发生", "小翎现在", "小翎怎么样", "小翎在哪", "小翎还好吗", "共同回忆", "最近日记", "一起经历", "你喜欢做什么", "平时喜欢",
             "什么时候出发", "什么时候去", "几点走", "现在出发", "现在会出发", "等会儿去", "打算什么时候", "准备什么时候行动", "还要等多久",
             "什么时候回来", "几点回来", "多久回来", "准备什么时候回",
@@ -86,11 +86,14 @@ public class HardFactReplyService {
         if (contains(text, "我几岁", "我住哪里", "我的工作")) {
             return Optional.of(new Resolution("USER_UNKNOWN_FACT", "我现在还不知道这件事。你愿意告诉我时，我会按你说的记住。"));
         }
-        if (contains(text, "你在哪", "在哪里", "当前地点", "当前位置", "当前的位置", "现在的位置", "当前所在", "在哪儿", "什么地方", "跑去哪", "回家了吗", "还在外面", "现在在哪")) {
+        if (contains(text, "你在哪", "在哪里", "当前地点", "当前位置", "当前的位置", "现在的位置", "当前所在", "在哪儿", "什么地方", "跑去哪", "回家了吗", "你回来了吗", "你回来没有", "你已经回来", "你是不是回来", "还没回来吗", "回家没有", "还在外面", "现在在哪")) {
             return Optional.of(new Resolution("PET_LOCATION", location(context)));
         }
-        if (contains(text, "心情怎么样", "心情如何", "心情好吗", "开心吗", "情绪")) {
+        if (contains(text, "心情怎么样", "心情如何", "心情好吗", "开心吗", "情绪", "现在感觉怎么样", "你感觉怎么样")) {
             return Optional.of(new Resolution("PET_MOOD", mood(context)));
+        }
+        if (contains(text, "你睡了吗", "睡了吗", "在睡觉吗", "睡着了吗")) {
+            return Optional.of(new Resolution("PET_SLEEP", sleep(context)));
         }
         if (contains(text, "在干嘛", "正在做什么", "现在做什么", "在做什么", "当前行为", "当前动作", "当前活动", "现在的行为", "现在的动作", "此刻在做", "正在干什么", "在睡觉", "累不累")
             || (text.contains("你在") && text.contains("做什么"))) {
@@ -121,11 +124,12 @@ public class HardFactReplyService {
     }
 
     private GroundedFactResult grounded(Context context, Resolution resolution) {
-        boolean speciesFact = "PET_SPECIES".equals(resolution.intent());
+        boolean identityFact = "PET_SPECIES".equals(resolution.intent())
+            || "PET_IDENTITY".equals(resolution.intent());
         ChatIntent intent = switch (resolution.intent()) {
             case "PET_LOCATION" -> ChatIntent.CURRENT_LOCATION;
             case "PET_MOOD" -> ChatIntent.CURRENT_MOOD;
-            case "PET_ACTION" -> ChatIntent.CURRENT_ACTIVITY;
+            case "PET_ACTION", "PET_SLEEP" -> ChatIntent.CURRENT_ACTIVITY;
             case "PET_PREFERENCE" -> ChatIntent.PET_PREFERENCE;
             case "ACTION_TIMING" -> ChatIntent.ACTION_TIMING;
             case "RETURN_TIMING" -> ChatIntent.RETURN_TIMING;
@@ -137,6 +141,7 @@ public class HardFactReplyService {
         Map<String, String> facts = new LinkedHashMap<>();
         List<String> factIds = new ArrayList<>();
         facts.put("confirmedSummary", resolution.content());
+        facts.put("hardFactType", hardFactType(resolution.intent()));
         switch (intent) {
             case CURRENT_LOCATION -> {
                 facts.put("location", value(UiFactText.location(context.location()), "湖边小屋"));
@@ -148,7 +153,8 @@ public class HardFactReplyService {
             }
             case CURRENT_ACTIVITY -> {
                 facts.put("activity", context.action());
-                factIds.add("PET_STATE.CURRENT_ACTION");
+                factIds.add("PET_SLEEP".equals(resolution.intent())
+                    ? "PET_STATE.SLEEP" : "PET_STATE.CURRENT_ACTION");
             }
             case ACTION_TIMING -> {
                 facts.put("currentEvent", value(context.currentEvent(), "暂无待处理事件"));
@@ -169,14 +175,29 @@ public class HardFactReplyService {
             case PET_PREFERENCE -> factIds.add("PET_PROFILE.PREFERENCE");
             case MEMORY_COMMAND -> factIds.add("PET_MEMORY.COMMAND_RESULT");
             case TOUCH_PREFERENCE_QUERY -> factIds.add("PET_TOUCH.PREFERENCE");
-            default -> factIds.add(speciesFact ? "PET_PROFILE.SPECIES" : "CHAT.GROUNDED_FACT");
+            default -> factIds.add("PET_SPECIES".equals(resolution.intent())
+                ? "PET_PROFILE.SPECIES" : "PET_IDENTITY".equals(resolution.intent())
+                ? "PET_PROFILE.IDENTITY" : "CHAT.GROUNDED_FACT");
         }
-        boolean exact = speciesFact
+        boolean exact = identityFact
             || (intent != ChatIntent.PET_PREFERENCE && intent != ChatIntent.OPEN_COMPANION_CHAT);
         List<String> unknown = intent == ChatIntent.RETURN_TIMING ? List.of("returnTime")
             : intent == ChatIntent.ACTION_TIMING ? List.of("departureTime")
             : contains(lower(resolution.content()), "不知道", "尚未", "还没", "没有确定") ? List.of("answer") : List.of();
         return new GroundedFactResult(intent, facts, factIds, exact, 1.0, unknown, resolution.content());
+    }
+
+    private String hardFactType(String intent) {
+        return switch (intent) {
+            case "PET_MOOD" -> "MOOD";
+            case "PET_LOCATION" -> "LOCATION";
+            case "PET_ACTION" -> "BEHAVIOR";
+            case "PET_SLEEP" -> "SLEEP";
+            case "RETURN_TIMING" -> "RETURN_TIME";
+            case "PET_IDENTITY" -> "IDENTITY";
+            case "PET_SPECIES" -> "SPECIES";
+            default -> intent;
+        };
     }
 
     private String identity(Context context) { return "我是" + context.petName() + "呀，是你给我取的名字。"; }
@@ -222,6 +243,11 @@ public class HardFactReplyService {
         };
         String place = UiFactText.location(context.location());
         return "我现在" + value + (place == null ? "" : "，就在" + place) + "。";
+    }
+
+    private String sleep(Context context) {
+        boolean sleeping = "SLEEPING".equals(context.status()) || "SLEEP".equals(context.action());
+        return sleeping ? "我现在正在休息，醒来后会看见你的话。" : "我现在还没有睡，正在这里陪着你。";
     }
 
     private String preference(Context context) {

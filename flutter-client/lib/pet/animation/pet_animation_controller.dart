@@ -6,6 +6,7 @@ class PetAnimationController extends ChangeNotifier {
   PetMood _mood = PetMood.idle;
   bool _talking = false;
   bool _sleeping = false;
+  bool _outing = false;
   PetVisualState _state = PetVisualState.idle;
   int _tapRevision = 0;
   int _blinkRevision = 0;
@@ -14,6 +15,7 @@ class PetAnimationController extends ChangeNotifier {
   PetMood get mood => _mood;
   bool get talking => _talking;
   bool get sleeping => _sleeping;
+  bool get outing => _outing;
   PetVisualState get state => _state;
   int get tapRevision => _tapRevision;
   int get blinkRevision => _blinkRevision;
@@ -34,11 +36,18 @@ class PetAnimationController extends ChangeNotifier {
       PetMood.happy => PetVisualState.happy,
       PetMood.sad => PetVisualState.sad,
     };
-    _update(mood: value, talking: false, state: _sleeping ? null : nextState);
+    _update(
+      mood: value,
+      talking: false,
+      outing: false,
+      state: _sleeping ? null : nextState,
+    );
   }
 
   void setTalking(bool value) {
-    if (_disposed || _talking == value) return;
+    if (_disposed || _talking == value || (value && (_sleeping || _outing))) {
+      return;
+    }
     _talking = value;
     if (!_sleeping) {
       _state = value ? PetVisualState.talking : _stateForMood(_mood);
@@ -49,7 +58,10 @@ class PetAnimationController extends ChangeNotifier {
   void setSleeping(bool value) {
     if (_disposed || _sleeping == value) return;
     _sleeping = value;
-    if (value) _talking = false;
+    if (value) {
+      _talking = false;
+      _outing = false;
+    }
     _state = value ? PetVisualState.sleeping : _stateForMood(_mood);
     notifyListeners();
   }
@@ -69,7 +81,12 @@ class PetAnimationController extends ChangeNotifier {
   void showIdle() => _show(PetVisualState.idle);
   void showWatchingUser() => _show(PetVisualState.watchingUser);
   void showThinking() => _show(PetVisualState.thinking);
-  void showTalking() => _show(PetVisualState.talking);
+
+  /// Only a visible new reply may start mouth movement. Static bubbles are
+  /// content, not a speech-lifecycle signal.
+  void beginReplyReveal() => setTalking(true);
+  void endReplyReveal() => setTalking(false);
+  void showTalking() => beginReplyReveal();
   void showHappy() => _show(PetVisualState.happy);
   void showSad() => _show(PetVisualState.sad);
   void showSleeping() => _show(PetVisualState.sleeping);
@@ -83,6 +100,7 @@ class PetAnimationController extends ChangeNotifier {
           mood: PetMood.happy,
           talking: false,
           sleeping: false,
+          outing: false,
           state: value,
         );
       case PetVisualState.sad:
@@ -90,12 +108,13 @@ class PetAnimationController extends ChangeNotifier {
           mood: PetMood.sad,
           talking: false,
           sleeping: false,
+          outing: false,
           state: value,
         );
       case PetVisualState.talking:
-        _update(talking: true, sleeping: false, state: value);
+        beginReplyReveal();
       case PetVisualState.sleeping:
-        _update(talking: false, sleeping: true, state: value);
+        _update(talking: false, sleeping: true, outing: false, state: value);
       case PetVisualState.idle:
       case PetVisualState.watchingUser:
       case PetVisualState.thinking:
@@ -104,6 +123,7 @@ class PetAnimationController extends ChangeNotifier {
           mood: PetMood.idle,
           talking: false,
           sleeping: false,
+          outing: value == PetVisualState.outing,
           state: value,
         );
     }
@@ -113,21 +133,25 @@ class PetAnimationController extends ChangeNotifier {
     PetMood? mood,
     bool? talking,
     bool? sleeping,
+    bool? outing,
     PetVisualState? state,
   }) {
     final nextMood = mood ?? _mood;
     final nextTalking = talking ?? _talking;
     final nextSleeping = sleeping ?? _sleeping;
+    final nextOuting = outing ?? _outing;
     final nextState = state ?? _state;
     if (_mood == nextMood &&
         _talking == nextTalking &&
         _sleeping == nextSleeping &&
+        _outing == nextOuting &&
         _state == nextState) {
       return;
     }
     _mood = nextMood;
     _talking = nextTalking;
     _sleeping = nextSleeping;
+    _outing = nextOuting;
     _state = nextState;
     notifyListeners();
   }

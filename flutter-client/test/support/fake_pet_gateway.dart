@@ -55,12 +55,24 @@ class FakePetGateway implements PetGateway {
       personalityDisplayName: '温柔',
       personalityDescription: '它更习惯温和地回应，也愿意认真听你说话。',
       companionDays: 3,
-      relationshipStageDisplayName: '开始熟悉',
-      relationshipStageDescription: '它正在记住你的习惯，也慢慢形成自己的生活节奏。',
+      relationshipStageDisplayName: '正在慢慢熟悉彼此',
+      relationshipStageDescription: '你们正在了解彼此的习惯和节奏。',
     ),
     growth: ProfileGrowthOverviewView(
       sharedMemoryCount: 1,
+      confirmedMemoryCount: 1,
       completedExperienceCount: 0,
+    ),
+    latestSharedMemory: ProfileSharedMemoryPreviewView(
+      memoryId: 1,
+      title: '树林边缘的小翎',
+      summary: '《受伤的小翎》告一段落了。我最后选择了把小翎带回小屋照顾。',
+      displaySummary: '你和栗子把受伤的小翎带回了湖边小屋。',
+      occurredAt: null,
+    ),
+    latestRelationshipMemory: ProfileRelationshipMemoryPreviewView(
+      group: '关于你',
+      content: '你喜欢安静的地方。',
     ),
     milestones: [],
   );
@@ -80,7 +92,12 @@ class FakePetGateway implements PetGateway {
   Object? favoriteFailure;
   Object? chooseFailure;
   int chooseCalls = 0;
+  int forgetRelationshipMemoryCalls = 0;
+  int markEventReadCalls = 0;
+  Object? markEventReadFailure;
   int stateCalls = 0;
+  int markInsightSeenCalls = 0;
+  Object? markInsightSeenFailure;
   final List<Completer<PetStateView>> stateResponses = [];
   final List<ChatSendCommand> replyCommands = [];
   final List<EventAdviceCommand> choiceCommands = [];
@@ -215,7 +232,10 @@ class FakePetGateway implements PetGateway {
         relationshipStageDescription: profilePet.relationshipStageDescription,
       ),
       growth: profileOverviewValue.growth,
+      latestSharedMemory: profileOverviewValue.latestSharedMemory,
+      latestRelationshipMemory: profileOverviewValue.latestRelationshipMemory,
       milestones: profileOverviewValue.milestones,
+      preferences: profileOverviewValue.preferences,
     );
     return currentPet;
   }
@@ -228,6 +248,17 @@ class FakePetGateway implements PetGateway {
       return stateResponses.removeAt(0).future;
     }
     return currentState;
+  }
+
+  @override
+  Future<HomeInsightView> markInsightSeen(String petNo, int insightId) async {
+    markInsightSeenCalls++;
+    if (markInsightSeenFailure != null) throw markInsightSeenFailure!;
+    final insight = currentState.latestInsight;
+    if (insight == null || insight.id != insightId) {
+      throw StateError('Insight not found');
+    }
+    return insight;
   }
 
   @override
@@ -332,6 +363,7 @@ class FakePetGateway implements PetGateway {
 
   @override
   Future<void> forgetRelationshipMemory(String petNo, int memoryId) async {
+    forgetRelationshipMemoryCalls++;
     relationshipMemoryItems = relationshipMemoryItems
         .where((item) => item.memoryId != memoryId)
         .toList();
@@ -398,6 +430,53 @@ class FakePetGateway implements PetGateway {
   @override
   Future<EventView> event(String petNo, int eventRecordId) async =>
       currentEvent;
+
+  @override
+  Future<EventView> markEventResultRead(String petNo, int eventRecordId) async {
+    markEventReadCalls++;
+    if (markEventReadFailure case final failure?) throw failure;
+    currentEvent = EventView(
+      recordId: currentEvent.recordId,
+      dayIndex: currentEvent.dayIndex,
+      title: currentEvent.title,
+      description: currentEvent.description,
+      status: currentEvent.status,
+      options: currentEvent.options,
+      userChoice: currentEvent.userChoice,
+      petDecision: currentEvent.petDecision,
+      resultText: currentEvent.resultText,
+      context: currentEvent.context,
+      actionable: currentEvent.actionable,
+      resultReadAt: currentEvent.resultReadAt ?? DateTime.now(),
+    );
+    final proactive = currentState.proactiveMessage;
+    if (proactive?.navigationTarget?.eventRecordId == eventRecordId) {
+      currentState = PetStateView(
+        petNo: currentState.petNo,
+        location: currentState.location,
+        action: currentState.action,
+        status: currentState.status,
+        energy: currentState.energy,
+        mood: currentState.mood,
+        stateStartedAt: currentState.stateStartedAt,
+        stateExpectedEndAt: currentState.stateExpectedEndAt,
+        nextEventTime: currentState.nextEventTime,
+        pendingDecision: currentState.pendingDecision,
+        displayState: currentState.displayState,
+        scene: currentState.scene,
+        proactiveMessage: ProactiveMessageView(
+          messageId: proactive?.messageId,
+          type: proactive?.type,
+          content: proactive?.content ?? '',
+          relatedMemoryId: proactive?.relatedMemoryId,
+          createdAt: proactive?.createdAt,
+          navigationTarget: proactive?.navigationTarget,
+          eventResultReadAt: currentEvent.resultReadAt,
+        ),
+      );
+    }
+    return currentEvent;
+  }
 
   @override
   Future<ChoiceResult> choose(EventAdviceCommand command) async {
@@ -738,6 +817,7 @@ PetStateView samplePetState() => PetStateView(
   ),
   pendingDecision: const PendingDecisionView(
     eventRecordId: 11,
+    eventId: 'D01_FOREST_BLUE_LIGHT',
     type: 'OUTING_PROPOSAL',
     content: '我想去树林附近看看，你觉得呢？',
     quickReplies: [

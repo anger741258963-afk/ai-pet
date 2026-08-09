@@ -2,6 +2,8 @@ virtual-pet:
   # The controller is also profile-gated, so this never exposes DevClock outside local.
   dev-clock:
     enabled: true
+  cors:
+    allowed-origins: ${VIRTUAL_PET_CORS_ALLOWED_ORIGINS:*}
   push:
     enabled: ${PUSH_ENABLED:true}
     dispatcher-enabled: ${PUSH_DISPATCHER_ENABLED:true}

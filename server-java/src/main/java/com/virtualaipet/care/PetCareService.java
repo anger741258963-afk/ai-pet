@@ -3,6 +3,7 @@ package com.virtualaipet.care;
 import com.virtualaipet.api.ApiException;
 import com.virtualaipet.time.AppClock;
 import com.virtualaipet.relationship.RelationshipCoreService;
+import com.virtualaipet.relationship.PetPreferenceInsightService;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -21,8 +22,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class PetCareService {
   private static final ConcurrentHashMap<String,Object> CARE_LOCKS = new ConcurrentHashMap<>();
-  private final JdbcTemplate jdbc; private final AppClock clock; private final RelationshipCoreService relationships; private final TransactionTemplate transactions;
-  public PetCareService(JdbcTemplate jdbc, AppClock clock, RelationshipCoreService relationships, PlatformTransactionManager transactionManager) { this.jdbc=jdbc; this.clock=clock; this.relationships=relationships; this.transactions=new TransactionTemplate(transactionManager); }
+  private final JdbcTemplate jdbc; private final AppClock clock; private final RelationshipCoreService relationships; private final PetPreferenceInsightService preferenceInsights; private final TransactionTemplate transactions;
+  public PetCareService(JdbcTemplate jdbc, AppClock clock, RelationshipCoreService relationships, PetPreferenceInsightService preferenceInsights, PlatformTransactionManager transactionManager) { this.jdbc=jdbc; this.clock=clock; this.relationships=relationships; this.preferenceInsights=preferenceInsights; this.transactions=new TransactionTemplate(transactionManager); }
   public record State(String currentNeed,List<String> availableActions,List<String> recommendedActions,LocalDateTime nextRefreshAt,boolean careAvailable,String unavailableReason,OffsetDateTime expectedReturnAt,String returnTimeStatus) {}
   /** Semantic response fields deliberately avoid client asset names. */
   public record Result(String actionType,String resultCode,String reactionCode,String repeatStage,String responseText,String needBefore,String needAfter,String emotionAfter,boolean effective,LocalDateTime cooldownUntil) {}
@@ -59,6 +60,9 @@ public class PetCareService {
           matched && effectiveBefore < 5);
     }
     if(matched) { jdbc.update("UPDATE pet_care_state SET current_need='NONE',resolved_at=?,cooldown_until=?,updated_at=? WHERE pet_id=?",now,cooldown,now,p.id); if(!action.startsWith("TOUCH_") && effectiveBefore<5) jdbc.update("UPDATE pet_relationship_state SET comfort=LEAST(100,comfort+1),last_meaningful_contact_at=?,version=version+1 WHERE pet_id=?",now,p.id); }
+    if (matched && ("PLAY".equals(action) || "KEEP_COMPANY".equals(action))) {
+      preferenceInsights.evaluateCarePreference(p.id, action, now);
+    }
     return new Result(action,code,reaction,stage,text,state.currentNeed,after,"CALM",matched,cooldown);
   }
   private State view(Pet p,LocalDateTime now){ var availability=availability(p,now); if(!availability.careAvailable())return new State("NONE",List.of(),List.of(),null,false,availability.unavailableReason(),availability.expectedReturnAt(),availability.returnTimeStatus()); String need=jdbc.queryForObject("SELECT current_need FROM pet_care_state WHERE pet_id=?",String.class,p.id); List<String> all=List.of("FEED","TOUCH_HEAD","TOUCH_CHEEK","PLAY","KEEP_COMPANY"); List<String> recommend=switch(need){case "HUNGRY"->List.of("FEED");case "WANTS_PLAY"->List.of("PLAY");case "WANTS_COMPANY"->List.of("KEEP_COMPANY","TOUCH_HEAD","TOUCH_CHEEK");case "TIRED"->List.of("KEEP_COMPANY");default->List.of();}; return new State(need,all,recommend,now.plusHours(3),true,null,null,"NOT_APPLICABLE"); }

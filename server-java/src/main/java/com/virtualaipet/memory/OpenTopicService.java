@@ -4,8 +4,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.virtualaipet.api.ApiException;
+import com.virtualaipet.conversation.ConversationModels.SpeechAct;
+import com.virtualaipet.conversation.ConversationUnderstandingService;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -25,10 +30,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class OpenTopicService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
+    private final ConversationUnderstandingService understanding;
 
-    public OpenTopicService(JdbcTemplate jdbc, ObjectMapper json) {
+    public OpenTopicService(JdbcTemplate jdbc, ObjectMapper json,
+                            ConversationUnderstandingService understanding) {
         this.jdbc = jdbc;
         this.json = json;
+        this.understanding = understanding;
     }
 
     /** Closes or postpones a due topic after a real user message is persisted. */
@@ -41,32 +49,60 @@ public class OpenTopicService {
     @Transactional
     public Optional<UserReply> handleUserMessage(long petId, long sourceMessageId, String message, LocalDateTime now,
                                                  Long requestedTopicId, boolean explicitContext) {
+        Optional<PendingUpdate> pending = planUserMessage(petId, sourceMessageId, message, now,
+            requestedTopicId, explicitContext);
+        pending.ifPresent(value -> apply(value, now));
+        return pending.map(value -> new UserReply(value.reply(), value.status()));
+    }
+
+    /** Computes a topic transition without changing world state. */
+    public Optional<PendingUpdate> planUserMessage(long petId, long sourceMessageId, String message, LocalDateTime now,
+                                                   Long requestedTopicId, boolean explicitContext) {
         String text = message == null ? "" : message.trim();
         if (text.isBlank()) return Optional.empty();
-        List<Topic> topics = activeTopicsForUpdate(petId);
+        List<Topic> topics = activeTopics(petId, false);
         if (requestedTopicId != null) {
             topics = topics.stream().filter(topic -> topic.id() == requestedTopicId).toList();
             if (topics.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "待跟进话题不存在或不属于当前宠物");
-        } else if (!explicitContext && topics.size() != 1) {
-            return Optional.empty();
+        } else if (!explicitContext) {
+            Topic candidate = bestCandidate(topics, text, now);
+            if (candidate == null) return Optional.empty();
+            topics = List.of(candidate);
         }
         for (Topic topic : topics) {
             if (!matches(topic, text, explicitContext || requestedTopicId != null)) continue;
             ObjectNode value = read(topic.content());
             if (contains(text, "不想聊", "别再问", "不要再问", "别问了")) {
-                close(topic, value, "DISMISSED", now, sourceMessageId, true);
-                return Optional.of(new UserReply("好，我不会再追问这件事了。", "DISMISSED"));
+                return Optional.of(new PendingUpdate(topic.id(), petId, sourceMessageId, "DISMISS", "DISMISSED",
+                    "好，我不会再追问这件事了。"));
             }
             if (contains(text, "还没有结果", "还没结果", "还在等", "没有消息")) {
-                postponeOnce(topic, value, now, sourceMessageId);
-                return Optional.of(new UserReply("好，那我先不急着问。等你有消息、愿意说的时候再告诉我。", "DELAYED"));
+                String action = value.path("delayCount").asInt(0) >= 1 ? "EXPIRE" : "POSTPONE";
+                return Optional.of(new PendingUpdate(topic.id(), petId, sourceMessageId, action, "DELAYED",
+                    "好，那我先不急着问。等你有消息、愿意说的时候再告诉我。"));
             }
-            if (contains(text, "结束了", "结束", "通过", "没过", "没有通过", "感觉还不错", "结果", "完成了")) {
-                close(topic, value, "ANSWERED", now, sourceMessageId, true);
-                return Optional.of(new UserReply("听起来过程还不错。你之前认真准备了那么久，现在可以先松一口气了。", "ANSWERED"));
+            if (understanding.speechAct(text) == SpeechAct.STATEMENT
+                && isCompletion(text) && matches(topic, text, explicitContext || requestedTopicId != null)) {
+                return Optional.of(new PendingUpdate(topic.id(), petId, sourceMessageId, "ANSWER", "ANSWERED",
+                    "听起来过程还不错。你之前认真准备了那么久，现在可以先松一口气了。"));
             }
         }
         return Optional.empty();
+    }
+
+    /** Applies a previously planned transition inside the caller's finalize transaction. */
+    public void apply(PendingUpdate pending, LocalDateTime now) {
+        Topic topic = activeTopics(pending.petId(), true).stream()
+            .filter(value -> value.id() == pending.topicId()).findFirst()
+            .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "待跟进话题已发生变化，请重试"));
+        ObjectNode value = read(topic.content());
+        switch (pending.action()) {
+            case "DISMISS" -> close(topic, value, "DISMISSED", now, pending.sourceMessageId(), true);
+            case "POSTPONE" -> postponeOnce(topic, value, now, pending.sourceMessageId());
+            case "EXPIRE" -> close(topic, value, "EXPIRED", now, pending.sourceMessageId(), true);
+            case "ANSWER" -> close(topic, value, "ANSWERED", now, pending.sourceMessageId(), true);
+            default -> throw new IllegalArgumentException("Unsupported open-topic action: " + pending.action());
+        }
     }
 
     /** Creates at most one in-app follow-up for a due topic. */
@@ -74,7 +110,7 @@ public class OpenTopicService {
     public Optional<FollowUp> createDueFollowUp(long petId, String petName, LocalDateTime now, boolean blockedByEvent) {
         expire(petId, now);
         if (blockedByEvent || now.getHour() < 8 || now.getHour() >= 22) return Optional.empty();
-        for (Topic topic : activeTopicsForUpdate(petId)) {
+        for (Topic topic : activeTopics(petId, true)) {
             ObjectNode value = read(topic.content());
             String status = value.path("status").asText("PENDING");
             if (!"PENDING".equals(status) && !"READY".equals(status)) continue;
@@ -112,6 +148,8 @@ public class OpenTopicService {
         return jdbc.query("""
             SELECT CAST(structured_content AS CHAR) content FROM pet_memory
             WHERE pet_id=? AND memory_type='OPEN_TOPIC' AND memory_status='ACTIVE'
+              AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(structured_content,'$.status')),'PENDING')
+                  IN ('PENDING','FOLLOWED_UP')
             ORDER BY importance DESC,updated_at DESC LIMIT 1
             """, (rs, row) -> {
                 ObjectNode value = read(rs.getString(1));
@@ -145,9 +183,17 @@ public class OpenTopicService {
         value.put("lastUserReplyMessageId", sourceMessageId);
         jdbc.update("UPDATE pet_memory SET structured_content=CAST(? AS JSON),memory_status=?,valid_until=?,version=version+1,updated_at=NOW(3) WHERE id=? AND memory_status='ACTIVE'",
             write(value), expire ? "EXPIRED" : "ACTIVE", now, topic.id());
-        if (expire) {
-            jdbc.update("UPDATE pet_memory SET memory_status='EXPIRED',valid_until=?,updated_at=NOW(3) WHERE pet_id=? AND memory_type='USER_UPCOMING_EVENT' AND subject=? AND memory_status='ACTIVE'",
-                now, topic.petId(), topic.subject());
+        if (expire && "ANSWERED".equals(status)) {
+            // Preserve the resolved plan for this reply only. It remains a factual
+            // payoff, but is no longer an upcoming plan and naturally expires soon.
+            String eventDate = read(topic.content()).path("eventDate").asText("");
+            if (eventDate.isBlank()) {
+                jdbc.update("UPDATE pet_memory SET structured_content=JSON_SET(COALESCE(structured_content,JSON_OBJECT()),'$.eventStatus','COMPLETED','$.completedAt',?),valid_until=?,version=version+1,updated_at=NOW(3) WHERE pet_id=? AND memory_type='USER_UPCOMING_EVENT' AND subject=? AND memory_status='ACTIVE' ORDER BY updated_at DESC,id DESC LIMIT 1",
+                    now.toString(), now.plusDays(1), topic.petId(), topic.subject());
+            } else {
+                jdbc.update("UPDATE pet_memory SET structured_content=JSON_SET(COALESCE(structured_content,JSON_OBJECT()),'$.eventStatus','COMPLETED','$.completedAt',?),valid_until=?,version=version+1,updated_at=NOW(3) WHERE pet_id=? AND memory_type='USER_UPCOMING_EVENT' AND subject=? AND JSON_UNQUOTE(JSON_EXTRACT(structured_content,'$.eventDate'))=? AND memory_status='ACTIVE'",
+                    now.toString(), now.plusDays(1), topic.petId(), topic.subject(), eventDate);
+            }
         }
     }
 
@@ -160,26 +206,60 @@ public class OpenTopicService {
     }
 
     private void expire(long petId, LocalDateTime now) {
-        for (Topic topic : activeTopicsForUpdate(petId)) {
+        for (Topic topic : activeTopics(petId, true)) {
             ObjectNode value = read(topic.content());
             LocalDateTime end = date(value, "followUpWindowEnd");
             if (end != null && now.isAfter(end)) close(topic, value, "EXPIRED", now, 0, true);
         }
     }
 
-    private List<Topic> activeTopicsForUpdate(long petId) {
-        return jdbc.query("""
+    private List<Topic> activeTopics(long petId, boolean lock) {
+        String sql = """
             SELECT id,pet_id,subject,CAST(structured_content AS CHAR) content FROM pet_memory
             WHERE pet_id=? AND memory_type='OPEN_TOPIC' AND memory_status='ACTIVE'
-            ORDER BY importance DESC,id DESC LIMIT 8 FOR UPDATE
-            """, (rs, row) -> new Topic(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4)), petId);
+            ORDER BY importance DESC,id DESC LIMIT 8
+            """ + (lock ? " FOR UPDATE" : "");
+        return jdbc.query(sql, (rs, row) -> new Topic(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4)), petId);
     }
 
     private boolean matches(Topic topic, String text, boolean explicitContext) {
         if (explicitContext && contains(text, "不想聊", "别再问", "不要再问", "别问了", "还没有结果", "还没结果", "还在等", "没有消息")) return true;
-        String source = read(topic.content()).path("sourceText").asText("");
-        return (topic.subject().contains("INTERVIEW") && contains(text, "面试"))
-            || (source.contains("考试") && text.contains("考试"));
+        return profileScore(topic, text, null) >= 6;
+    }
+
+    private Topic bestCandidate(List<Topic> topics, String text, LocalDateTime now) {
+        List<ScoredTopic> scored = topics.stream()
+            .map(topic -> new ScoredTopic(topic, profileScore(topic, text, now)))
+            .filter(value -> value.score() >= 6).sorted(Comparator.comparingInt(ScoredTopic::score).reversed()).toList();
+        if (scored.isEmpty()) return null;
+        if (scored.size() > 1 && scored.get(0).score() - scored.get(1).score() < 2) return null;
+        return scored.getFirst().topic();
+    }
+
+    private int profileScore(Topic topic, String text, LocalDateTime now) {
+        String[] aliases = switch (topic.subject()) {
+            case "HOSPITAL_VISIT" -> new String[]{"医院", "门诊", "看病"};
+            case "JOB_INTERVIEW" -> new String[]{"面试"};
+            case "EXAM" -> new String[]{"考试", "考完"};
+            case "DEFENSE" -> new String[]{"答辩"};
+            case "TRAVEL" -> new String[]{"旅行", "旅游"};
+            case "WORK_EVENT" -> new String[]{"工作", "上班", "下班"};
+            default -> new String[0];
+        };
+        int score = 0;
+        for (String alias : aliases) if (text.contains(alias)) score += 8;
+        if (score == 0) return 0;
+        if (now != null) {
+            String due = read(topic.content()).path("dueAt").asText("");
+            try { if (Math.abs(ChronoUnit.DAYS.between(LocalDate.parse(due), now.toLocalDate())) <= 2) score += 2; }
+            catch (Exception ignored) { }
+        }
+        return score;
+    }
+
+    private boolean isCompletion(String text) {
+        return contains(text, "回来了", "刚回来", "出来了", "弄完了", "做完了", "考完了", "面试完了",
+            "结束了", "结束", "通过", "没过", "没有通过", "感觉还不错", "结果", "完成了");
     }
 
     private String followUpText(ObjectNode value, String petName) {
@@ -216,5 +296,8 @@ public class OpenTopicService {
 
     public record FollowUp(long memoryId, String content, LocalDateTime createdAt, String type) {}
     public record UserReply(String content, String status) {}
+    public record PendingUpdate(long topicId, long petId, long sourceMessageId, String action,
+                                String status, String reply) {}
     private record Topic(long id, long petId, String subject, String content) {}
+    private record ScoredTopic(Topic topic, int score) {}
 }

@@ -211,6 +211,60 @@ void main() {
     );
   });
 
+  test('event and memory context survives send failure and retry', () async {
+    final gateway = FakePetGateway()..replyFailure = StateError('offline');
+    final chat = ChatState(gateway);
+
+    expect(
+      await chat.send(
+        'PET_001',
+        '可以去',
+        source: 'OPEN_TOPIC_REPLY',
+        eventRecordId: 12,
+        notificationId: 13,
+        openTopicId: 14,
+        memoryId: 15,
+        optionCode: 'BE_CAREFUL',
+      ),
+      isFalse,
+    );
+    final localMessageId = chat.messages.single.localMessageId!;
+    gateway.replyFailure = null;
+    expect(await chat.retry('PET_001', localMessageId), isTrue);
+
+    final retried = gateway.replyCommands.last;
+    expect(retried.eventRecordId, 12);
+    expect(retried.notificationId, 13);
+    expect(retried.openTopicId, 14);
+    expect(retried.memoryId, 15);
+    expect(retried.optionCode, 'BE_CAREFUL');
+  });
+
+  test(
+    'event context is immutable per message and never leaks to normal input',
+    () async {
+      final gateway = FakePetGateway();
+      final chat = ChatState(gateway);
+
+      expect(
+        await chat.send(
+          'PET_001',
+          '后来怎么样了？',
+          source: 'EVENT_QUICK_QUESTION',
+          eventRecordId: 123,
+        ),
+        isTrue,
+      );
+      expect(await chat.send('PET_001', '你现在心情怎么样？'), isTrue);
+
+      expect(gateway.replyCommands, hasLength(2));
+      expect(gateway.replyCommands.first.eventRecordId, 123);
+      expect(gateway.replyCommands.first.source, 'EVENT_QUICK_QUESTION');
+      expect(gateway.replyCommands.last.eventRecordId, isNull);
+      expect(gateway.replyCommands.last.source, isNull);
+    },
+  );
+
   test(
     'retry reuses the idempotency id without duplicating user message',
     () async {

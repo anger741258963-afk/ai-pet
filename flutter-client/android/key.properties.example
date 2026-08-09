@@ -1,0 +1,5 @@
+# Copy this file to key.properties. The real file and keystore are gitignored.
+storeFile=/absolute/path/to/virtual-ai-pet-release.jks
+storePassword=replace-with-secret
+keyAlias=virtual-ai-pet
+keyPassword=replace-with-secret

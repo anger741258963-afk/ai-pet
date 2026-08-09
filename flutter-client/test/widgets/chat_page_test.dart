@@ -332,6 +332,12 @@ void main() {
         gateway.replyCommands.map((item) => item.clientRequestId).toSet(),
         hasLength(2),
       );
+      expect(gateway.replyCommands.map((item) => item.source).toSet(), {
+        'EVENT_QUICK_QUESTION',
+      });
+      expect(gateway.replyCommands.map((item) => item.eventRecordId).toSet(), {
+        11,
+      });
     },
   );
 
@@ -396,6 +402,75 @@ void main() {
     expect(find.text('● 有件事等你回应'), findsOneWidget);
     expect(find.textContaining('考虑要不要外出'), findsNothing);
   });
+
+  testWidgets('completed event header shows a result, never pending advice', (
+    tester,
+  ) async {
+    final gateway = FakePetGateway()
+      ..currentState = const PetStateView(
+        petNo: 'PET_001',
+        location: 'LAKE_HOUSE',
+        action: 'SIT',
+        status: 'HOME_IDLE',
+        energy: 76,
+        mood: 72,
+        proactiveMessage: ProactiveMessageView(
+          messageId: 31,
+          type: 'EVENT_RETURN',
+          content: '我从树林回来了，想把结果告诉你。',
+          navigationTarget: ProactiveNavigationTargetView(
+            type: ProactiveNavigationType.historicalEvent,
+            eventRecordId: 11,
+          ),
+        ),
+      );
+    final services = await authenticatedServices(gateway);
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('聊天'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('chat-pending-event')), findsNothing);
+    expect(find.text('● 有件事等你回应'), findsNothing);
+    expect(find.byKey(const Key('chat-completed-event')), findsOneWidget);
+    expect(find.text('● 有件事想告诉你'), findsOneWidget);
+    expect(find.text('你准备什么时候出发？'), findsNothing);
+  });
+
+  testWidgets(
+    'event presentation updates from waiting to completed without restart',
+    (tester) async {
+      final gateway = FakePetGateway();
+      final services = await authenticatedServices(gateway);
+      await tester.pumpWidget(VirtualPetApp(services: services));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('聊天'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('chat-pending-event')), findsOneWidget);
+
+      gateway.currentState = const PetStateView(
+        petNo: 'PET_001',
+        location: 'LAKE_HOUSE',
+        action: 'SIT',
+        status: 'HOME_IDLE',
+        energy: 76,
+        mood: 72,
+        proactiveMessage: ProactiveMessageView(
+          type: 'EVENT_RETURN',
+          content: '事件已经完成。',
+          navigationTarget: ProactiveNavigationTargetView(
+            type: ProactiveNavigationType.historicalEvent,
+            eventRecordId: 11,
+          ),
+        ),
+      );
+      await services.home.refresh('PET_001');
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('chat-pending-event')), findsNothing);
+      expect(find.byKey(const Key('chat-completed-event')), findsOneWidget);
+    },
+  );
 
   testWidgets('consecutive pet messages share a group and one avatar', (
     tester,
@@ -576,6 +651,7 @@ void main() {
     await tester.tap(find.byKey(const Key('chat-send-button')));
     await tester.pump();
     await tester.pump();
+    expect(services.petVisual.talking, isTrue);
     expect(find.text('显示完整回复'), findsOneWidget);
 
     await tester.ensureVisible(find.text('显示完整回复'));
@@ -584,6 +660,7 @@ void main() {
     await tester.pump();
     expect(find.text('我听见了“讲长一点”，也想听你多说一点。'), findsOneWidget);
     expect(find.text('显示完整回复'), findsNothing);
+    expect(services.petVisual.talking, isFalse);
   });
 
   testWidgets('historical replies never replay typewriter animation', (
@@ -619,6 +696,16 @@ void main() {
     expect(find.text('这句话暂时没送到'), findsNothing);
     expect(find.byType(SnackBar), findsNothing);
 
+    final stateCallsBeforeRetry = gateway.stateCalls;
+    final policyCallsBeforeRetry = gateway.chatPolicyCalls;
+    gateway.currentState = const PetStateView(
+      petNo: 'PET_001',
+      location: 'LAKE_HOUSE',
+      action: 'SIT',
+      status: 'HOME_IDLE',
+      energy: 76,
+      mood: 72,
+    );
     gateway.replyFailure = null;
     await tester.tap(retry);
     await tester.pumpAndSettle();
@@ -631,6 +718,9 @@ void main() {
       gateway.replyCommands.map((command) => command.clientRequestId).toSet(),
       hasLength(1),
     );
+    expect(gateway.stateCalls, stateCallsBeforeRetry);
+    expect(gateway.chatPolicyCalls, policyCallsBeforeRetry);
+    expect(find.text('湖边小屋 · 正在休息'), findsOneWidget);
   });
 
   testWidgets('non-retryable content failure returns text for editing', (

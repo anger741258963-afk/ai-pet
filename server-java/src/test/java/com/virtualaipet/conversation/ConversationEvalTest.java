@@ -157,6 +157,41 @@ class ConversationEvalTest {
     }
 
     @Test
+    void focusAndStateConsistencyGoldenRegressions() throws Exception {
+        JsonNode scenarios;
+        try (InputStream input = getClass().getResourceAsStream("/conversation-eval/focus-state-scenarios.json")) {
+            assertThat(input).isNotNull();
+            scenarios = new ObjectMapper().readTree(input);
+        }
+        assertThat(scenarios.isArray()).isTrue();
+        assertThat(scenarios.size()).isGreaterThanOrEqualTo(30);
+        int passed = 0;
+        for (JsonNode scenario : scenarios) {
+            String message = scenario.path("input").asText();
+            ConversationSubject expected = ConversationSubject.valueOf(scenario.path("expectedSubject").asText());
+            var focus = understanding.focus(strings(scenario.path("recentMessages")), message,
+                LocalDateTime.of(2026, 8, 9, 12, 0));
+            assertThat(focus.subject()).as(scenario.path("id").asText()).isEqualTo(expected);
+            if (scenario.has("expectedTopic")) {
+                assertThat(focus.currentTopic()).as(scenario.path("id").asText())
+                    .isEqualTo(scenario.path("expectedTopic").asText());
+            }
+            if (scenario.path("topicShift").asBoolean(false)) {
+                assertThat(focus.topicShift()).as(scenario.path("id").asText()).isTrue();
+            }
+            passed++;
+        }
+        GroundedReplyContext hospital = new GroundedReplyContext("我今天从医院回来了", ChatIntent.OPEN_COMPANION_CHAT,
+            "小灰", "DOG", "{}", "NEW_COMPANION", "LAKE_HOUSE", "IDLE", 60, "HOME_IDLE", "暂无待处理事件",
+            Map.of("conversationSubject", "USER", "topicShift", "true"), List.of(), false, null,
+            List.of("[RELEVANT_USER_MEMORY] 记忆#1 [USER_PLAN/RECENT] 明天去医院"), List.of(), List.of(), List.of());
+        assertThat(new ResponseVerifier().verify(hospital, "我去了薄雾树林，看见小脚印和淡蓝光，已经安全回家。").accepted()).isFalse();
+        assertThat(new ResponseVerifier().verify(hospital, "我刚从公园回来，还遇到了一只陌生的小狗。").accepted()).isFalse();
+        assertThat(new ResponseVerifier().verify(hospital, "你回来啦。医院那边还顺利吗？").accepted()).isTrue();
+        System.out.printf("FOCUS_STATE_REGRESSION scenarios=%d passed=%d%n", scenarios.size(), passed);
+    }
+
+    @Test
     void relevantMemoryBeatsImportantDistractorAndRecentRepeatIsPenalized() {
         LocalDateTime now = LocalDateTime.of(2026, 8, 4, 12, 0);
         RelevantMemoryRetriever retriever = new RelevantMemoryRetriever(mock(JdbcTemplate.class),

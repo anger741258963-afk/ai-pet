@@ -68,6 +68,12 @@ class PetApi implements PetGateway {
   @override
   Future<PetStateView> state(String petNo) async =>
       PetStateView.fromJson(await client.get('/pets/$petNo/state'));
+
+  @override
+  Future<HomeInsightView> markInsightSeen(String petNo, int insightId) async =>
+      HomeInsightView.fromJson(
+        await client.post('/pets/$petNo/insights/$insightId/seen'),
+      );
   @override
   Future<CareStateView> careState(String petNo) async =>
       CareStateView.fromJson(await client.get('/pets/$petNo/care-state'));
@@ -174,6 +180,14 @@ class PetApi implements PetGateway {
       EventView.fromJson(
         await client.get('/pets/$petNo/events/$eventRecordId'),
       );
+
+  @override
+  Future<EventView> markEventResultRead(
+    String petNo,
+    int eventRecordId,
+  ) async => EventView.fromJson(
+    await client.post('/pets/$petNo/events/$eventRecordId/read'),
+  );
 
   @override
   Future<ChoiceResult> choose(EventAdviceCommand command) async =>

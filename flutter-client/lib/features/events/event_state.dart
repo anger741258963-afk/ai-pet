@@ -13,12 +13,15 @@ class EventState extends ChangeNotifier {
   bool loading = false;
   bool submitting = false;
   String? error;
+  String? readSyncError;
+  int? _pendingReadRecordId;
+  bool _automaticReadRetryUsed = false;
   String? selectedOptionId;
   String? submittedOptionText;
   EventAdviceCommand? _failedCommand;
   int _loadVersion = 0;
 
-  Future<void> load(String petNo, {int? eventRecordId}) async {
+  Future<EventView?> load(String petNo, {int? eventRecordId}) async {
     final version = ++_loadVersion;
     loading = true;
     error = null;
@@ -27,17 +30,64 @@ class EventState extends ChangeNotifier {
       final value = eventRecordId == null
           ? await gateway.todayEvent(petNo)
           : await gateway.event(petNo, eventRecordId);
-      if (version != _loadVersion) return;
+      if (version != _loadVersion) return null;
       event = value;
+      if (_pendingReadRecordId != null &&
+          _pendingReadRecordId != value.recordId) {
+        _pendingReadRecordId = null;
+        readSyncError = null;
+        _automaticReadRetryUsed = false;
+      }
       if (value.isCompleted) selectedOptionId = null;
+      return value;
     } catch (failure) {
-      if (version != _loadVersion) return;
+      if (version != _loadVersion) return null;
       error = failure.toString();
+      return null;
     } finally {
       if (version == _loadVersion) {
         loading = false;
         notifyListeners();
       }
+    }
+  }
+
+  /// Read state is server-owned. The action is intentionally idempotent so a
+  /// second detail-page visit never creates a second read record.
+  Future<bool> markCompletedResultRead(String petNo) async {
+    final current = event;
+    if (current == null || !current.isCompleted || current.isResultRead) {
+      return false;
+    }
+    try {
+      event = await gateway.markEventResultRead(petNo, current.recordId);
+      _pendingReadRecordId = null;
+      readSyncError = null;
+      _automaticReadRetryUsed = false;
+      notifyListeners();
+      return true;
+    } catch (_) {
+      _pendingReadRecordId = current.recordId;
+      readSyncError = '已打开内容，但同步阅读状态失败';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> retryPendingReadOnce(String petNo) async {
+    final recordId = _pendingReadRecordId;
+    if (recordId == null || _automaticReadRetryUsed) return false;
+    _automaticReadRetryUsed = true;
+    try {
+      event = await gateway.markEventResultRead(petNo, recordId);
+      _pendingReadRecordId = null;
+      readSyncError = null;
+      notifyListeners();
+      return true;
+    } catch (_) {
+      readSyncError = '阅读状态仍未同步，下次打开时会继续保持未读';
+      notifyListeners();
+      return false;
     }
   }
 
@@ -65,6 +115,9 @@ class EventState extends ChangeNotifier {
     loading = false;
     submitting = true;
     error = null;
+    readSyncError = null;
+    _pendingReadRecordId = null;
+    _automaticReadRetryUsed = false;
     selectedOptionId = optionId;
     notifyListeners();
     try {

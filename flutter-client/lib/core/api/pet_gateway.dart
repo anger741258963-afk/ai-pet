@@ -23,6 +23,7 @@ abstract interface class PetGateway {
   Future<ChatPolicyView> chatPolicy(String petNo);
   Future<PetView> renamePet(String petNo, String name);
   Future<PetStateView> state(String petNo);
+  Future<HomeInsightView> markInsightSeen(String petNo, int insightId);
   Future<CareStateView> careState(String petNo);
   Future<CareActionView> careAction(
     String petNo, {
@@ -58,6 +59,7 @@ abstract interface class PetGateway {
   });
   Future<EventView> todayEvent(String petNo);
   Future<EventView> event(String petNo, int eventRecordId);
+  Future<EventView> markEventResultRead(String petNo, int eventRecordId);
   Future<ChoiceResult> choose(EventAdviceCommand command);
   Future<ReplyView> reply(ChatSendCommand command);
   Future<SafetyFeedbackView> reportSafetyFalsePositive(

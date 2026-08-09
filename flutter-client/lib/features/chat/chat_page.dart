@@ -11,6 +11,7 @@ import '../../core/widgets/common_widgets.dart';
 import '../../models/api_models.dart';
 import '../auth/auth_state.dart';
 import '../home/home_state.dart';
+import '../home/event_presentation.dart';
 import '../home/pet_state.dart';
 import 'chat_presentation.dart';
 import 'chat_policy_state.dart';
@@ -18,7 +19,18 @@ import 'proactive_message_navigation_resolver.dart';
 import 'chat_state.dart';
 
 class ChatPage extends StatefulWidget {
-  const ChatPage({super.key});
+  const ChatPage({
+    super.key,
+    this.entrySourceType,
+    this.entrySourceId,
+    this.entryEventRecordId,
+    this.initialDraft,
+  });
+
+  final String? entrySourceType;
+  final String? entrySourceId;
+  final int? entryEventRecordId;
+  final String? initialDraft;
 
   @override
   State<ChatPage> createState() => _ChatPageState();
@@ -36,13 +48,33 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   GoRouter? _router;
   bool _chatRouteVisible = false;
   bool _reloadScheduled = false;
+  late final PetAnimationController _petVisual;
 
   @override
   void initState() {
     super.initState();
+    _petVisual = context.read<PetAnimationController>();
     WidgetsBinding.instance.addObserver(this);
     scroll.addListener(_trackScroll);
     focusNode.addListener(_focusChanged);
+    _applyInitialDraft();
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialDraft != widget.initialDraft ||
+        oldWidget.entryEventRecordId != widget.entryEventRecordId) {
+      _applyInitialDraft();
+    }
+  }
+
+  void _applyInitialDraft() {
+    final draft = widget.initialDraft?.trim() ?? '';
+    if (draft.isEmpty || composer.text == draft) return;
+    composer
+      ..text = draft
+      ..selection = TextSelection.collapsed(offset: draft.length);
   }
 
   @override
@@ -126,7 +158,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     loadingOlderFromScroll = false;
   }
 
-  Future<void> send([String? suggestion, String? source]) async {
+  Future<void> send([
+    String? suggestion,
+    String? source,
+    int? eventRecordId,
+  ]) async {
     final text = (suggestion ?? composer.text).trim();
     final petNo = context.read<AuthState>().petNo;
     final chat = context.read<ChatState>();
@@ -134,7 +170,13 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     composer.clear();
     context.read<PetAnimationController>().showThinking();
     _scrollToBottom(force: true);
-    final success = await chat.send(petNo, text, source: source);
+    final effectiveEventRecordId = eventRecordId ?? widget.entryEventRecordId;
+    final success = await chat.send(
+      petNo,
+      text,
+      source: source ?? widget.entrySourceType,
+      eventRecordId: effectiveEventRecordId,
+    );
     if (!mounted) return;
     if (success) {
       if (chat.safetyNotice != null) {
@@ -145,8 +187,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         _restorePetVisual(context.read<HomeState>().snapshot);
         return;
       }
-      context.read<PetAnimationController>().showTalking();
-      await context.read<HomeState>().refresh(petNo);
+      await _postSuccessRefresh(
+        petNo,
+        chat,
+        eventRecordId: effectiveEventRecordId,
+      );
       _scrollToBottom(force: true);
     } else {
       if (chat.lastSendFailure?.retainsInput == true) {
@@ -167,11 +212,34 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     final success = await chat.retry(petNo, localMessageId);
     if (!mounted) return;
     if (success) {
-      context.read<PetAnimationController>().showTalking();
+      await _postSuccessRefresh(
+        petNo,
+        chat,
+        eventRecordId: message.eventRecordId,
+      );
       _scrollToBottom(force: true);
     } else {
       context.read<PetAnimationController>().showSad();
     }
+  }
+
+  Future<void> _postSuccessRefresh(
+    String petNo,
+    ChatState chat, {
+    int? eventRecordId,
+  }) async {
+    // ChatState already hydrates the authoritative policy from ReplyView.
+    // Pure conversation changes no Home domain, so it needs no follow-up GET.
+    final reply = chat.latestReply;
+    final action = reply?.suggestedAction?.trim().toUpperCase();
+    final domainChanged =
+        eventRecordId != null ||
+        reply?.memoryCreated == true ||
+        (action != null &&
+            action.isNotEmpty &&
+            action != 'IDLE' &&
+            !action.startsWith('PROFILE_GENDER_CONFIRM:'));
+    if (domainChanged) await context.read<HomeState>().refresh(petNo);
   }
 
   void _openProactiveMessage(ChatMessageView message) {
@@ -219,19 +287,21 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   }
 
   void _restorePetVisual(PetSnapshot? snapshot) {
-    final visual = context.read<PetAnimationController>();
     if (snapshot?.source.action == 'SLEEP') {
-      visual.showSleeping();
+      _petVisual.showSleeping();
     } else if (snapshot != null &&
         const {'OUTING', 'EXPLORING'}.contains(snapshot.outingStatus)) {
-      visual.showOuting();
+      _petVisual.showOuting();
     } else {
-      visual.showIdle();
+      _petVisual.showIdle();
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _petVisual.endReplyReveal(),
+    );
     WidgetsBinding.instance.removeObserver(this);
     _router?.routeInformationProvider.removeListener(_routeChanged);
     composer.dispose();
@@ -255,7 +325,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     final snapshot = context.watch<HomeState>().snapshot;
     final presentation = resolver.header(snapshot);
     final petName = pet?.name ?? snapshot?.petName ?? '它';
-    final questions = resolver.questions(snapshot, chat.messages);
+    final questions = resolver.questionItems(snapshot, chat.messages);
     final keyboardVisible =
         MediaQuery.viewInsetsOf(context).bottom > 0 || focusNode.hasFocus;
     final replyInProgress =
@@ -320,7 +390,11 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                 : _QuickQuestions(
                     questions: questions,
                     enabled: !replyInProgress && policy.canSend,
-                    onSelected: send,
+                    onSelected: (question) => send(
+                      question.label,
+                      question.sourceType,
+                      question.eventRecordId,
+                    ),
                   ),
           ),
           _Composer(
@@ -492,6 +566,22 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           chat.completeStreaming(message.requestId);
           _restorePetVisual(snapshot);
         },
+        onRevealStarted: () {
+          final source = snapshot?.source;
+          final asleep =
+              source?.action.trim().toUpperCase() == 'SLEEP' ||
+              source?.status.trim().toUpperCase() == 'SLEEPING';
+          final away =
+              source != null &&
+              const {
+                'OUTING',
+                'EXPLORING',
+                'NORMAL_OUTING',
+              }.contains(source.status.trim().toUpperCase());
+          if (!asleep && !away) {
+            context.read<PetAnimationController>().beginReplyReveal();
+          }
+        },
       );
     }
     return KeyedSubtree(
@@ -552,6 +642,21 @@ class _ChatHeader extends StatelessWidget {
                     padding: const EdgeInsets.only(top: AppSpacing.xxs),
                     child: Text(
                       '● 有件事等你回应',
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: AppColors.eventAttention,
+                      ),
+                    ),
+                  ),
+                ),
+              if (presentation.hasCompletedEventResult)
+                InkWell(
+                  key: const Key('chat-completed-event'),
+                  onTap: onEventTap,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.xxs),
+                    child: Text(
+                      '● 有件事想告诉你',
                       style: Theme.of(context).textTheme.labelMedium?.copyWith(
                         color: AppColors.eventAttention,
                       ),
@@ -679,9 +784,9 @@ class _QuickQuestions extends StatelessWidget {
     required this.onSelected,
   });
 
-  final List<String> questions;
+  final List<QuickQuestionPresentation> questions;
   final bool enabled;
-  final ValueChanged<String> onSelected;
+  final ValueChanged<QuickQuestionPresentation> onSelected;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -693,7 +798,7 @@ class _QuickQuestions extends StatelessWidget {
       itemCount: questions.length,
       separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
       itemBuilder: (_, index) => QuickQuestionChip(
-        label: questions[index],
+        label: questions[index].label,
         onTap: enabled ? () => onSelected(questions[index]) : null,
       ),
     ),
@@ -735,6 +840,7 @@ class _StreamingBubble extends StatefulWidget {
     required this.startsGroup,
     required this.endsGroup,
     required this.onDone,
+    required this.onRevealStarted,
   });
 
   final ChatMessageView message;
@@ -742,6 +848,7 @@ class _StreamingBubble extends StatefulWidget {
   final bool startsGroup;
   final bool endsGroup;
   final VoidCallback onDone;
+  final VoidCallback onRevealStarted;
 
   @override
   State<_StreamingBubble> createState() => _StreamingBubbleState();
@@ -757,6 +864,13 @@ class _StreamingBubbleState extends State<_StreamingBubble>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.message.content.isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _complete());
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !completed) widget.onRevealStarted();
+    });
     timer = Timer.periodic(AppMotion.streamingStep, (_) => _reveal());
   }
 
@@ -790,6 +904,10 @@ class _StreamingBubbleState extends State<_StreamingBubble>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     timer?.cancel();
+    if (!completed) {
+      completed = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => widget.onDone());
+    }
     super.dispose();
   }
 

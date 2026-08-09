@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:virtual_ai_pet/app.dart';
 import 'package:virtual_ai_pet/core/theme/app_theme.dart';
 import 'package:virtual_ai_pet/core/widgets/app_components.dart';
+import 'package:virtual_ai_pet/features/chat/chat_page.dart';
 import 'package:virtual_ai_pet/models/api_models.dart';
 import 'package:virtual_ai_pet/models/pet_type.dart';
 import 'package:virtual_ai_pet/pet/animation/pet_animation_state.dart';
@@ -13,7 +14,7 @@ import '../support/fake_pet_gateway.dart';
 import '../support/test_harness.dart';
 
 void main() {
-  testWidgets('home centers one pet scene, one primary event and fixed chat', (
+  testWidgets('home centers pet scene, persistent care and fixed chat', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -26,12 +27,24 @@ void main() {
 
     expect(find.byKey(const Key('home-pet-scene-card')), findsOneWidget);
     expect(find.byKey(const Key('home-pet-speech-bubble')), findsOneWidget);
-    expect(find.byKey(const Key('home-primary-card')), findsOneWidget);
-    expect(find.byKey(const Key('pending-decision')), findsOneWidget);
+    expect(find.byKey(const Key('home-primary-card')), findsNothing);
+    expect(find.byKey(const Key('pending-decision')), findsNothing);
+    expect(find.byKey(const Key('home-care-actions')), findsOneWidget);
+    expect(
+      find.byKey(const Key('home-primary-experience-action')),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('home-care-action-FEED')), findsOneWidget);
+    expect(find.byKey(const Key('home-care-action-TOUCH')), findsOneWidget);
+    expect(find.byKey(const Key('home-care-action-PLAY')), findsOneWidget);
+    expect(
+      find.byKey(const Key('home-care-action-KEEP_COMPANY')),
+      findsOneWidget,
+    );
     expect(find.text('此刻陪在你身边'), findsNothing);
     expect(find.byKey(const Key('home-chat-input')), findsOneWidget);
     expect(find.byKey(const Key('home-fixed-chat-dock')), findsOneWidget);
-    expect(find.byType(QuickQuestionChip), findsNWidgets(2));
+    expect(find.byType(QuickQuestionChip), findsOneWidget);
     expect(
       tester.getSize(find.byKey(const Key('home-pet-scene-card'))).height,
       lessThan(270),
@@ -61,6 +74,41 @@ void main() {
     await tester.tap(find.byKey(const Key('home-pet-speech-bubble')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('chat-history-list')), findsOneWidget);
+    final page = tester.widget<ChatPage>(find.byType(ChatPage));
+    expect(page.entrySourceType, 'EVENT_ADVICE');
+    expect(page.entryEventRecordId, 11);
+  });
+
+  testWidgets('completed event bubble opens chat with result event source', (
+    tester,
+  ) async {
+    final gateway = FakePetGateway()
+      ..currentState = const PetStateView(
+        petNo: 'PET_001',
+        location: 'LAKE_HOUSE',
+        action: 'IDLE',
+        status: 'HOME_IDLE_AFTER_EVENT',
+        energy: 70,
+        mood: 65,
+        proactiveMessage: ProactiveMessageView(
+          type: 'EVENT_RETURN',
+          content: '我把小翎带回来了，现在它正在安静休息。',
+          navigationTarget: ProactiveNavigationTargetView(
+            type: ProactiveNavigationType.historicalEvent,
+            eventRecordId: 933,
+          ),
+        ),
+      );
+    final services = await authenticatedServices(gateway);
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('home-pet-speech-bubble')));
+    await tester.pumpAndSettle();
+
+    final page = tester.widget<ChatPage>(find.byType(ChatPage));
+    expect(page.entrySourceType, 'EVENT_QUICK_QUESTION');
+    expect(page.entryEventRecordId, 933);
   });
 
   testWidgets('quiet home uses a 3:2 pet scene card', (tester) async {
@@ -93,7 +141,8 @@ void main() {
         tester.getTopLeft(find.byKey(const Key('home-care-actions'))).dy,
       ),
     );
-    expect(find.byKey(const Key('home-fixed-quick-questions')), findsNothing);
+    expect(find.byKey(const Key('home-fixed-quick-questions')), findsOneWidget);
+    expect(find.byType(QuickQuestionChip), findsNWidgets(2));
     expect(find.byKey(const Key('home-inline-quick-questions')), findsNothing);
   });
 
@@ -136,10 +185,10 @@ void main() {
       expect(find.textContaining('当前需要：'), findsNothing);
       expect(find.byKey(const Key('home-care-action-FEED')), findsOneWidget);
       expect(find.byKey(const Key('home-care-action-TOUCH')), findsOneWidget);
-      expect(find.byKey(const Key('home-care-action-PLAY')), findsNothing);
+      expect(find.byKey(const Key('home-care-action-PLAY')), findsOneWidget);
       expect(
         find.byKey(const Key('home-care-action-KEEP_COMPANY')),
-        findsNothing,
+        findsOneWidget,
       );
     },
   );
@@ -183,8 +232,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const Key('home-care-action-TOUCH')), findsOneWidget);
-      expect(find.byKey(const Key('home-care-action-FEED')), findsNothing);
-      expect(find.byKey(const Key('home-care-action-PLAY')), findsNothing);
+      expect(find.byKey(const Key('home-care-action-FEED')), findsOneWidget);
+      expect(find.byKey(const Key('home-care-action-PLAY')), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       services.dispose();
@@ -230,7 +279,15 @@ void main() {
       expect(find.text('我知道了'), findsNothing);
       expect(find.byKey(const Key('home-care-cooldown-FEED')), findsNothing);
       expect(find.text('稍后再试'), findsNothing);
-      expect(find.byKey(const Key('home-care-action-FEED')), findsNothing);
+      expect(find.byKey(const Key('home-care-action-FEED')), findsOneWidget);
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.byKey(const Key('home-care-action-FEED')),
+            )
+            .onPressed,
+        isNull,
+      );
 
       await tester.tap(find.byKey(const Key('home-care-action-TOUCH')));
       await tester.pumpAndSettle();
@@ -396,7 +453,7 @@ void main() {
     },
   );
 
-  testWidgets('home keeps one recommended action and one secondary action', (
+  testWidgets('home keeps four actions and only highlights recommendations', (
     tester,
   ) async {
     final gateway = FakePetGateway()
@@ -432,21 +489,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('推荐你：'), findsNothing);
-    expect(find.text('推荐'), findsNothing);
+    expect(find.text('推荐'), findsOneWidget);
     expect(find.byKey(const Key('home-care-action-FEED')), findsOneWidget);
-    expect(find.byKey(const Key('home-care-action-TOUCH')), findsNothing);
-    expect(find.byKey(const Key('home-care-action-PLAY')), findsNothing);
+    expect(find.byKey(const Key('home-care-action-TOUCH')), findsOneWidget);
+    expect(find.byKey(const Key('home-care-action-PLAY')), findsOneWidget);
     expect(
-      tester
-          .getTopLeft(find.byKey(const Key('home-care-action-KEEP_COMPANY')))
-          .dy,
-      lessThan(
-        tester.getTopLeft(find.byKey(const Key('home-care-action-FEED'))).dy,
-      ),
+      find.byKey(const Key('home-care-recommended-KEEP_COMPANY')),
+      findsOneWidget,
     );
   });
 
-  testWidgets('unavailable care explains why and does not offer actions', (
+  testWidgets('unavailable care keeps all actions visible and disabled', (
     tester,
   ) async {
     final gateway = FakePetGateway()
@@ -476,10 +529,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('栗子刚吃饱啦。'), findsOneWidget);
+    expect(find.text('想陪它做点什么？'), findsOneWidget);
     expect(find.text('稍后再试'), findsNothing);
-    expect(find.byKey(const Key('home-care-actions')), findsNothing);
+    expect(find.byKey(const Key('home-care-actions')), findsOneWidget);
+    for (final action in ['FEED', 'TOUCH', 'PLAY', 'KEEP_COMPANY']) {
+      final button = tester.widget<OutlinedButton>(
+        find.byKey(Key('home-care-action-$action')),
+      );
+      expect(button.onPressed, isNull);
+    }
     final tapRevision = services.petVisual.tapRevision;
+    await tester.ensureVisible(find.byKey(const Key('home-pet-visual')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('home-pet-visual')));
     await tester.pumpAndSettle();
     expect(services.petVisual.tapRevision, tapRevision);
@@ -555,11 +616,9 @@ void main() {
         const Offset(0, -360),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('home-normal-outing-card')), findsOneWidget);
-      expect(
-        find.byKey(const Key('home-outing-recall-button')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('home-normal-outing-card')), findsNothing);
+      expect(find.byKey(const Key('home-care-actions')), findsOneWidget);
+      expect(find.byKey(const Key('home-care-status-message')), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       outingServices.dispose();
@@ -567,7 +626,7 @@ void main() {
   });
 
   testWidgets(
-    'outing shows an estimated return, hides care and keeps location chat shortcuts',
+    'outing shows an estimated return and four disabled care actions',
     (tester) async {
       final gateway = FakePetGateway()
         ..currentState = const PetStateView(
@@ -598,15 +657,22 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('home-outing-care-card')), findsOneWidget);
-      expect(find.byKey(const Key('home-care-panel')), findsNothing);
-      expect(find.text('故事还在继续'), findsOneWidget);
+      expect(find.byKey(const Key('home-outing-care-card')), findsNothing);
+      expect(find.byKey(const Key('home-care-actions')), findsOneWidget);
       expect(find.textContaining('预计'), findsOneWidget);
       expect(find.textContaining('PM'), findsNothing);
-      expect(find.text('等它带着新的消息回来。'), findsOneWidget);
       expect(find.textContaining('当前状态：'), findsNothing);
       expect(find.textContaining('心情：'), findsNothing);
-      expect(find.byKey(const Key('home-care-actions')), findsNothing);
+      for (final action in ['FEED', 'TOUCH', 'PLAY', 'KEEP_COMPANY']) {
+        expect(
+          tester
+              .widget<OutlinedButton>(
+                find.byKey(Key('home-care-action-$action')),
+              )
+              .onPressed,
+          isNull,
+        );
+      }
       expect(
         find.byKey(const Key('home-inline-quick-questions')),
         findsNothing,
@@ -645,70 +711,62 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('它还没有确定什么时候回来，有计划后会告诉你。'), findsOneWidget);
-      expect(find.byKey(const Key('home-outing-care-card')), findsOneWidget);
-      expect(find.byKey(const Key('home-care-actions')), findsNothing);
+      expect(find.text('它正在外出，回来后就可以继续陪它了。'), findsOneWidget);
+      expect(find.byKey(const Key('home-outing-care-card')), findsNothing);
+      expect(find.byKey(const Key('home-care-actions')), findsOneWidget);
     },
   );
 
-  testWidgets(
-    'normal outing has a local countdown, hides the pet and can be recalled',
-    (tester) async {
-      final gateway = FakePetGateway()
-        ..currentState = PetStateView(
-          petNo: 'PET_001',
-          location: 'NEIGHBORHOOD',
-          action: 'WALK',
-          status: 'NORMAL_OUTING',
-          energy: 70,
-          mood: 65,
-          stateExpectedEndAt: DateTime.now().add(const Duration(seconds: 60)),
-        )
-        ..diaryItemsOverride = const []
-        ..careStateValue = CareStateView(
-          currentNeed: 'NONE',
-          availableActions: const [],
-          recommendedActions: const [],
-          nextRefreshAt: null,
-          careAvailable: false,
-          unavailableReason: 'PET_OUTING',
-          expectedReturnAt: DateTime.now().add(const Duration(seconds: 60)),
-          returnTimeStatus: 'ESTIMATED',
-        );
-      final services = await authenticatedServices(gateway);
-      await tester.pumpWidget(VirtualPetApp(services: services));
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('home-pet-visual')), findsNothing);
-      await tester.drag(
-        find.byKey(const Key('home-scroll')),
-        const Offset(0, -360),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('home-normal-outing-card')), findsOneWidget);
-      expect(
-        find.byKey(const Key('home-normal-outing-countdown')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('home-outing-recall-button')),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.byKey(const Key('home-outing-recall-button')));
-      await tester.pumpAndSettle();
-
-      expect(gateway.recallOutingCalls, 1);
-      expect(find.byKey(const Key('home-normal-outing-card')), findsNothing);
-      expect(find.byKey(const Key('home-pet-visual')), findsOneWidget);
-      expect(find.byKey(const Key('home-chat-input')), findsOneWidget);
-      expect(find.byKey(const Key('home-care-action-TOUCH')), findsOneWidget);
-    },
-  );
-
-  testWidgets('normal outing recall failure keeps the outgoing state visible', (
+  testWidgets('normal outing hides pet and keeps four disabled care actions', (
     tester,
   ) async {
+    final gateway = FakePetGateway()
+      ..currentState = PetStateView(
+        petNo: 'PET_001',
+        location: 'NEIGHBORHOOD',
+        action: 'WALK',
+        status: 'NORMAL_OUTING',
+        energy: 70,
+        mood: 65,
+        stateExpectedEndAt: DateTime.now().add(const Duration(seconds: 60)),
+      )
+      ..diaryItemsOverride = const []
+      ..careStateValue = CareStateView(
+        currentNeed: 'NONE',
+        availableActions: const [],
+        recommendedActions: const [],
+        nextRefreshAt: null,
+        careAvailable: false,
+        unavailableReason: 'PET_OUTING',
+        expectedReturnAt: DateTime.now().add(const Duration(seconds: 60)),
+        returnTimeStatus: 'ESTIMATED',
+      );
+    final services = await authenticatedServices(gateway);
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('home-pet-visual')), findsNothing);
+    await tester.drag(
+      find.byKey(const Key('home-scroll')),
+      const Offset(0, -360),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('home-normal-outing-card')), findsNothing);
+    expect(find.byKey(const Key('home-outing-recall-button')), findsNothing);
+    expect(find.byKey(const Key('home-care-actions')), findsOneWidget);
+    expect(find.byKey(const Key('home-chat-input')), findsOneWidget);
+    expect(gateway.recallOutingCalls, 0);
+    for (final action in ['FEED', 'TOUCH', 'PLAY', 'KEEP_COMPANY']) {
+      expect(
+        tester
+            .widget<OutlinedButton>(find.byKey(Key('home-care-action-$action')))
+            .onPressed,
+        isNull,
+      );
+    }
+  });
+
+  testWidgets('normal outing exposes no competing recall CTA', (tester) async {
     final gateway = FakePetGateway()
       ..currentState = PetStateView(
         petNo: 'PET_001',
@@ -739,11 +797,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('home-outing-recall-button')));
-    await tester.pump();
-
-    expect(gateway.recallOutingCalls, 1);
-    expect(find.byKey(const Key('home-normal-outing-card')), findsOneWidget);
+    expect(find.byKey(const Key('home-outing-recall-button')), findsNothing);
+    expect(gateway.recallOutingCalls, 0);
+    expect(find.byKey(const Key('home-care-actions')), findsOneWidget);
     expect(find.byKey(const Key('home-pet-visual')), findsNothing);
   });
 
@@ -795,7 +851,9 @@ void main() {
     },
   );
 
-  testWidgets('sleeping only offers touch and quiet company', (tester) async {
+  testWidgets('sleeping visibility follows server available actions', (
+    tester,
+  ) async {
     final gateway = FakePetGateway()
       ..currentState = const PetStateView(
         petNo: 'PET_001',
@@ -808,13 +866,7 @@ void main() {
       ..diaryItemsOverride = const []
       ..careStateValue = const CareStateView(
         currentNeed: 'TIRED',
-        availableActions: [
-          'FEED',
-          'TOUCH_HEAD',
-          'TOUCH_CHEEK',
-          'PLAY',
-          'KEEP_COMPANY',
-        ],
+        availableActions: ['TOUCH_HEAD', 'TOUCH_CHEEK', 'KEEP_COMPANY'],
         recommendedActions: ['KEEP_COMPANY'],
         nextRefreshAt: null,
         careAvailable: true,
@@ -833,8 +885,36 @@ void main() {
       find.byKey(const Key('home-care-action-KEEP_COMPANY')),
       findsOneWidget,
     );
-    expect(find.byKey(const Key('home-care-action-FEED')), findsNothing);
-    expect(find.byKey(const Key('home-care-action-PLAY')), findsNothing);
+    expect(find.byKey(const Key('home-care-action-FEED')), findsOneWidget);
+    expect(find.byKey(const Key('home-care-action-PLAY')), findsOneWidget);
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.byKey(const Key('home-care-action-FEED')),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.byKey(const Key('home-care-action-PLAY')),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.byKey(const Key('home-care-action-TOUCH')),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    expect(
+      find.byKey(const Key('home-care-recommended-KEEP_COMPANY')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('fixed composer remains visible while homepage scrolls', (
@@ -881,28 +961,127 @@ void main() {
     );
   });
 
-  testWidgets('quick reply updates only the pet speech bubble', (tester) async {
-    final gateway = FakePetGateway()..replyGate = Completer<void>();
+  testWidgets('event quick question opens chat with exact source and draft', (
+    tester,
+  ) async {
+    final gateway = FakePetGateway();
     final services = await authenticatedServices(gateway);
     await tester.pumpWidget(VirtualPetApp(services: services));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byType(QuickQuestionChip).first);
-    await tester.pump();
-    expect(find.text('我正在认真想怎么回答你…'), findsOneWidget);
-    expect(services.petVisual.state, PetVisualState.thinking);
-    expect(gateway.replyCommands, hasLength(1));
-
-    gateway.replyGate!.complete();
-    await tester.pump();
-    expect(services.petVisual.state, PetVisualState.talking);
     await tester.pumpAndSettle();
-    final reply = services.chat.latestReply!.reply;
-    expect(find.byKey(const Key('home-pet-speech')), findsOneWidget);
-    expect(find.text(reply), findsOneWidget);
-    expect(find.byKey(const Key('home-chat-reply-feedback')), findsNothing);
-    expect(gateway.replyCommands, hasLength(1));
-    expect(services.petVisual.state, PetVisualState.happy);
+    final page = tester.widget<ChatPage>(find.byType(ChatPage));
+    expect(page.entrySourceType, 'EVENT_QUICK_QUESTION');
+    expect(page.entryEventRecordId, 11);
+    expect(page.initialDraft, isNotEmpty);
+    expect(find.byKey(const Key('chat-history-list')), findsOneWidget);
+    expect(gateway.replyCommands, isEmpty);
+  });
+
+  testWidgets('a restored static home bubble never starts talking', (
+    tester,
+  ) async {
+    final gateway = FakePetGateway()
+      ..currentState = const PetStateView(
+        petNo: 'PET_001',
+        location: 'LAKE_HOUSE',
+        action: 'SIT',
+        status: 'HOME_IDLE',
+        energy: 70,
+        mood: 65,
+        proactiveMessage: ProactiveMessageView(
+          type: 'MEMORY_RECALL',
+          content: '和你玩了一会儿，我又精神了一点。',
+        ),
+      );
+    final services = await authenticatedServices(gateway);
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pump(const Duration(seconds: 10));
+
+    expect(services.petVisual.talking, isFalse);
+    expect(services.petVisual.state, isNot(PetVisualState.talking));
+  });
+
+  testWidgets(
+    'a stable new home bubble talks once and a newer bubble talks again',
+    (tester) async {
+      final firstCreatedAt = DateTime(2026, 8, 9, 10);
+      final gateway = FakePetGateway()
+        ..currentState = PetStateView(
+          petNo: 'PET_001',
+          location: 'LAKE_HOUSE',
+          action: 'SIT',
+          status: 'RESTING',
+          energy: 70,
+          mood: 65,
+          proactiveMessage: ProactiveMessageView(
+            messageId: 91,
+            type: 'MEMORY_RECALL',
+            content: '刚才你出门了，我在家等你。',
+            createdAt: firstCreatedAt,
+          ),
+        );
+      final services = await authenticatedServices(gateway);
+      await tester.pumpWidget(VirtualPetApp(services: services));
+      await tester.pump();
+
+      expect(services.petVisual.talking, isTrue);
+      await tester.pump(const Duration(seconds: 3));
+      expect(services.petVisual.talking, isFalse);
+      expect(find.text('刚才你出门了，我在家等你。'), findsOneWidget);
+
+      await services.home.refresh('PET_001');
+      await tester.pump();
+      expect(services.petVisual.talking, isFalse);
+
+      gateway.currentState = PetStateView(
+        petNo: 'PET_001',
+        location: 'LAKE_HOUSE',
+        action: 'SIT',
+        status: 'RESTING',
+        energy: 70,
+        mood: 65,
+        proactiveMessage: ProactiveMessageView(
+          messageId: 92,
+          type: 'MEMORY_RECALL',
+          content: '你回来啦，我想和你待一会儿。',
+          createdAt: firstCreatedAt.add(const Duration(minutes: 1)),
+        ),
+      );
+      await services.home.refresh('PET_001');
+      await tester.pump();
+      expect(services.petVisual.talking, isTrue);
+      await tester.pump(const Duration(seconds: 3));
+      expect(services.petVisual.talking, isFalse);
+    },
+  );
+
+  testWidgets('a new stable bubble never talks while truly sleeping', (
+    tester,
+  ) async {
+    final gateway = FakePetGateway()
+      ..currentState = PetStateView(
+        petNo: 'PET_001',
+        location: 'LAKE_HOUSE',
+        action: 'SLEEP',
+        status: 'SLEEPING',
+        energy: 70,
+        mood: 65,
+        proactiveMessage: ProactiveMessageView(
+          messageId: 101,
+          type: 'MEMORY_RECALL',
+          content: '睡醒后再和你说。',
+          createdAt: DateTime(2026, 8, 9, 10),
+        ),
+      );
+    final services = await authenticatedServices(gateway);
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pump();
+
+    expect(services.petVisual.talking, isFalse);
+    await tester.pump(const Duration(seconds: 3));
+    expect(services.petVisual.talking, isFalse);
   });
 
   testWidgets('a diary item never renders as a homepage primary card', (
@@ -921,21 +1100,20 @@ void main() {
     final services = await authenticatedServices(gateway);
     await tester.pumpWidget(VirtualPetApp(services: services));
     await tester.pumpAndSettle();
-
-    await tester.scrollUntilVisible(
-      find.text('想听听你的建议'),
-      120,
-      scrollable: find.descendant(
-        of: find.byKey(const Key('home-scroll')),
-        matching: find.byType(Scrollable),
-      ),
+    await tester.drag(
+      find.byKey(const Key('home-scroll')),
+      const Offset(0, -260),
     );
+    await tester.pumpAndSettle();
+
     expect(find.text('最近的回忆'), findsNothing);
-    expect(find.text('想听听你的建议'), findsOneWidget);
+    expect(find.text('门外的蓝色微光'), findsNothing);
+    expect(find.byKey(const Key('home-primary-card')), findsNothing);
+    expect(find.byKey(const Key('home-care-actions')), findsOneWidget);
   });
 
   testWidgets(
-    'event result is the only main content and long names truncate safely',
+    'event result stays only in the bubble and long names truncate safely',
     (tester) async {
       final gateway = FakePetGateway()
         ..currentPet = const PetView(
@@ -961,19 +1139,358 @@ void main() {
       final services = await authenticatedServices(gateway);
       await tester.pumpWidget(VirtualPetApp(services: services));
       await tester.pumpAndSettle();
-
-      await tester.scrollUntilVisible(
-        find.text('刚刚发生的事'),
-        120,
-        scrollable: find.descendant(
-          of: find.byKey(const Key('home-scroll')),
-          matching: find.byType(Scrollable),
-        ),
+      await tester.drag(
+        find.byKey(const Key('home-scroll')),
+        const Offset(0, -260),
       );
-      expect(find.text('刚刚发生的事'), findsOneWidget);
-      expect(find.byKey(const Key('home-primary-card')), findsOneWidget);
+      await tester.pumpAndSettle();
+
+      expect(find.text('今天的经历'), findsNothing);
+      expect(find.text('刚刚发生的事'), findsNothing);
+      expect(find.byKey(const Key('home-primary-card')), findsNothing);
+      expect(
+        find.byKey(const Key('home-primary-experience-action')),
+        findsNothing,
+      );
+      expect(find.text('我回来啦。刚才的事情有结果了，想跟你说说。'), findsOneWidget);
+      expect(find.byKey(const Key('home-care-actions')), findsOneWidget);
       expect(find.text('最近的回忆'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('completed unread event uses bubble while care remains visible', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final gateway = FakePetGateway()
+      ..currentPet = const PetView(
+        petNo: 'PET_001',
+        petType: PetType.dog,
+        name: '小灰',
+        growthStage: 'CHILD',
+        chapterId: 'CHAPTER_01',
+        chapterCycle: 1,
+      )
+      ..currentState = const PetStateView(
+        petNo: 'PET_001',
+        location: 'LAKE_HOUSE',
+        action: 'IDLE',
+        status: 'HOME_IDLE_AFTER_EVENT',
+        energy: 70,
+        mood: 65,
+        proactiveMessage: ProactiveMessageView(
+          type: 'EVENT_RETURN',
+          content:
+              '我回来了。\n\n我慢慢靠近以后，小翎没有再躲得那么厉害。'
+              '我把它带回来了，现在它正在安静休息。',
+          navigationTarget: ProactiveNavigationTargetView(
+            type: ProactiveNavigationType.historicalEvent,
+            eventRecordId: 933,
+          ),
+        ),
+      )
+      ..careStateValue = const CareStateView(
+        currentNeed: 'HUNGRY',
+        availableActions: ['FEED', 'TOUCH_HEAD'],
+        recommendedActions: ['FEED'],
+        nextRefreshAt: null,
+        careAvailable: true,
+      );
+    final services = await authenticatedServices(gateway);
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pumpAndSettle();
+
+    expect(find.text('小灰的此刻'), findsOneWidget);
+    expect(find.text('小灰发现了一件事'), findsNothing);
+    expect(find.text('刚刚发生的事'), findsNothing);
+    expect(find.text('受伤的小翎'), findsNothing);
+    expect(find.text('我回来啦。刚才的事情有结果了，想跟你说说。'), findsOneWidget);
+    expect(find.text('小翎现在怎么样了？'), findsOneWidget);
+    expect(find.text('后来怎么样了？'), findsNothing);
+    expect(find.byKey(const Key('home-care-action-FEED')), findsOneWidget);
+    expect(find.byKey(const Key('home-care-action-TOUCH')), findsOneWidget);
+    expect(find.byKey(const Key('home-care-action-PLAY')), findsOneWidget);
+    expect(
+      find.byKey(const Key('home-care-action-KEEP_COMPANY')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('home-care-actions')), findsOneWidget);
+    expect(
+      find.byKey(const Key('home-primary-experience-action')),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('home-primary-card')), findsNothing);
+    expect(
+      tester.getBottomLeft(find.byKey(const Key('home-chat-input'))).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(const Key('primary-navigation-bar'))).dy,
+      ),
+    );
+  });
+
+  testWidgets('completed read event yields primary care instead of reminder', (
+    tester,
+  ) async {
+    final gateway = FakePetGateway()
+      ..currentState = PetStateView(
+        petNo: 'PET_001',
+        location: 'LAKE_HOUSE',
+        action: 'IDLE',
+        status: 'HOME_IDLE_AFTER_EVENT',
+        energy: 70,
+        mood: 65,
+        proactiveMessage: ProactiveMessageView(
+          type: 'EVENT_RETURN',
+          content: '我把小翎带回来了，现在它正在安静休息。',
+          navigationTarget: const ProactiveNavigationTargetView(
+            type: ProactiveNavigationType.historicalEvent,
+            eventRecordId: 933,
+          ),
+          eventResultReadAt: DateTime(2026, 8, 9, 12),
+        ),
+      )
+      ..careStateValue = const CareStateView(
+        currentNeed: 'HUNGRY',
+        availableActions: ['FEED', 'TOUCH_HEAD'],
+        recommendedActions: ['FEED'],
+        nextRefreshAt: null,
+        careAvailable: true,
+      );
+    final services = await authenticatedServices(gateway);
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const Key('home-scroll')),
+      const Offset(0, -260),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('home-primary-card')), findsNothing);
+    expect(find.text('受伤的小翎'), findsNothing);
+    expect(find.byKey(const Key('home-care-action-FEED')), findsOneWidget);
+    expect(
+      find.byKey(const Key('home-primary-experience-action')),
+      findsNothing,
+    );
+    expect(find.text('我回来啦。刚才的事情有结果了，想跟你说说。'), findsNothing);
+  });
+
+  testWidgets('home omits insight region when server has no unseen insight', (
+    tester,
+  ) async {
+    final services = await authenticatedServices(FakePetGateway());
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('home-latest-insight')), findsNothing);
+  });
+
+  testWidgets(
+    'preference insight stays light, preserves care and is seen once',
+    (tester) async {
+      final gateway = FakePetGateway()
+        ..currentState = const PetStateView(
+          petNo: 'PET_001',
+          location: 'LAKE_HOUSE',
+          action: 'IDLE',
+          status: 'HOME_IDLE',
+          energy: 70,
+          mood: 65,
+          latestInsight: HomeInsightView(
+            id: 81,
+            type: 'PET_PREFERENCE_DISCOVERED',
+            title: '关于栗子的新发现',
+            text: '它好像越来越喜欢和你一起玩了。',
+            targetType: 'PET_PREFERENCES',
+            targetId: 81,
+          ),
+        );
+      final services = await authenticatedServices(gateway);
+      await tester.pumpWidget(VirtualPetApp(services: services));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('home-latest-insight')),
+        180,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('home-scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+
+      expect(find.byKey(const Key('home-latest-insight')), findsOneWidget);
+      expect(find.text('关于栗子的新发现'), findsOneWidget);
+      expect(find.text('它好像越来越喜欢和你一起玩了。'), findsOneWidget);
+      expect(find.byKey(const Key('home-care-action-PLAY')), findsOneWidget);
+      expect(
+        find.byKey(const Key('home-fixed-quick-questions')),
+        findsOneWidget,
+      );
+      expect(gateway.markInsightSeenCalls, 1);
+
+      await tester.pump();
+      expect(gateway.markInsightSeenCalls, 1);
+    },
+  );
+
+  testWidgets('relationship insight uses its server target and natural copy', (
+    tester,
+  ) async {
+    final gateway = FakePetGateway()
+      ..currentState = const PetStateView(
+        petNo: 'PET_001',
+        location: 'LAKE_HOUSE',
+        action: 'IDLE',
+        status: 'HOME_IDLE',
+        energy: 70,
+        mood: 65,
+        latestInsight: HomeInsightView(
+          id: 82,
+          type: 'RELATIONSHIP_CHANGED',
+          title: '你们之间有了点变化',
+          text: '栗子现在比刚认识时，更愿意主动靠近你了。',
+          targetType: 'RELATIONSHIP_GROWTH',
+          targetId: 82,
+        ),
+      );
+    final services = await authenticatedServices(gateway);
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('home-latest-insight')),
+      180,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('home-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+
+    expect(find.text('你们之间有了点变化'), findsOneWidget);
+    expect(find.textContaining('+'), findsNothing);
+    expect(find.textContaining('关系值'), findsNothing);
+  });
+
+  testWidgets('preference insight opens the pet preferences page', (
+    tester,
+  ) async {
+    final gateway = FakePetGateway()
+      ..currentState = const PetStateView(
+        petNo: 'PET_001',
+        location: 'LAKE_HOUSE',
+        action: 'IDLE',
+        status: 'HOME_IDLE',
+        energy: 70,
+        mood: 65,
+        latestInsight: HomeInsightView(
+          id: 83,
+          type: 'PET_PREFERENCE_DISCOVERED',
+          title: '关于栗子的新发现',
+          text: '它越来越习惯你安静陪在旁边。',
+          targetType: 'PET_PREFERENCES',
+        ),
+      );
+    final services = await authenticatedServices(gateway);
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('home-latest-insight')),
+      180,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('home-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+
+    await tester.tap(find.byKey(const Key('home-latest-insight')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pet-preferences-page')), findsOneWidget);
+  });
+
+  testWidgets('relationship insight opens the existing growth timeline', (
+    tester,
+  ) async {
+    final gateway = FakePetGateway()
+      ..currentState = const PetStateView(
+        petNo: 'PET_001',
+        location: 'LAKE_HOUSE',
+        action: 'IDLE',
+        status: 'HOME_IDLE',
+        energy: 70,
+        mood: 65,
+        latestInsight: HomeInsightView(
+          id: 84,
+          type: 'RELATIONSHIP_CHANGED',
+          title: '你们之间有了点变化',
+          text: '你们已经一起生活 7 天了。',
+          targetType: 'RELATIONSHIP_GROWTH',
+        ),
+      );
+    final services = await authenticatedServices(gateway);
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('home-latest-insight')),
+      180,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('home-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+
+    await tester.tap(find.byKey(const Key('home-latest-insight')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('diary-list')), findsOneWidget);
+    expect(find.text('成长足迹'), findsWidgets);
+  });
+
+  testWidgets('insight row truncates safely on a small screen', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final gateway = FakePetGateway()
+      ..currentState = const PetStateView(
+        petNo: 'PET_001',
+        location: 'LAKE_HOUSE',
+        action: 'IDLE',
+        status: 'HOME_IDLE',
+        energy: 70,
+        mood: 65,
+        latestInsight: HomeInsightView(
+          id: 85,
+          type: 'PET_PREFERENCE_DISCOVERED',
+          title: '关于名字很长很长的宠物的一项新发现',
+          text: '它好像越来越喜欢和你一起玩，也越来越愿意安静地陪在你旁边了。',
+          targetType: 'PET_PREFERENCES',
+        ),
+      );
+    final services = await authenticatedServices(gateway);
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('home-latest-insight')),
+      180,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('home-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('home-latest-insight')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

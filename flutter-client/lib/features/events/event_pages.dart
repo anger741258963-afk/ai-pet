@@ -71,19 +71,50 @@ class EventDetailPage extends StatefulWidget {
   State<EventDetailPage> createState() => _EventDetailPageState();
 }
 
-class _EventDetailPageState extends State<EventDetailPage> {
+class _EventDetailPageState extends State<EventDetailPage>
+    with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
   }
 
   Future<void> load() async {
     final petNo = context.read<AuthState>().petNo;
     final recordId = int.tryParse(widget.eventId);
-    if (petNo != null) {
-      await context.read<EventState>().load(petNo, eventRecordId: recordId);
+    if (petNo == null) return;
+    final eventState = context.read<EventState>();
+    final event = await eventState.load(petNo, eventRecordId: recordId);
+    // Do not consume the notification on navigation alone: only a completed
+    // result that loaded successfully is acknowledged.
+    if (!mounted || event == null || !event.isCompleted || event.isResultRead) {
+      return;
     }
+    if (await eventState.markCompletedResultRead(petNo) && mounted) {
+      await context.read<HomeState>().refresh(petNo);
+    } else if (mounted && eventState.readSyncError != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(eventState.readSyncError!)));
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    final petNo = context.read<AuthState>().petNo;
+    if (petNo == null) return;
+    final eventState = context.read<EventState>();
+    eventState.retryPendingReadOnce(petNo).then((synced) {
+      if (synced && mounted) return context.read<HomeState>().refresh(petNo);
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   Future<void> choose(String optionId) async {
@@ -178,6 +209,14 @@ class _EventDetailPageState extends State<EventDetailPage> {
             )
           else
             const _InProgress(),
+          if (state.readSyncError != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              state.readSyncError!,
+              key: const Key('event-read-sync-warning'),
+              style: TextStyle(color: AppColors.warning),
+            ),
+          ],
           if (event.context != null) ...[
             const SizedBox(height: AppSpacing.lg),
             _EventContext(event: event, petState: petState),
@@ -293,7 +332,14 @@ class _Result extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(title: '它已经收到你的建议'),
+        SectionHeader(
+          title: event.isResultRead ? '这段经历的记录' : '它有件事想告诉你',
+          subtitle: event.userChoice?.isNotEmpty ?? false
+              ? '它已经收到你的建议'
+              : event.isResultRead
+              ? '这是它那次经历留下的记录。'
+              : '它已经回来了，这里是这次经历的结果。',
+        ),
         const SizedBox(height: AppSpacing.sm),
         Text(event.resultText ?? '这段经历已经结束。'),
         const SizedBox(height: AppSpacing.md),

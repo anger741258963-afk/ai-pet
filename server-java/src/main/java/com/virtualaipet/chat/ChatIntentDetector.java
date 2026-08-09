@@ -30,20 +30,23 @@ public class ChatIntentDetector {
         if (contains(text, "什么时候回来", "几点回来", "多久回来", "还要多久才回来", "准备什么时候回")) {
             return ChatIntent.RETURN_TIMING;
         }
-        if (contains(text, "回家吧", "回来吧", "回来陪我", "你回来", "别逛了", "快回来", "回家")) {
+        if (contains(text, "你回来了吗", "你回来没有", "你已经回家了吗", "你已经回来了吗", "你是不是回来了", "是不是已经回来了", "还没回来吗", "回家没有")) {
+            return ChatIntent.CURRENT_LOCATION;
+        }
+        if (contains(text, "回家吧", "回来吧", "回来陪我", "你回来", "别逛了", "快回来", "叫回来", "回家")) {
             return ChatIntent.RECALL_PET;
         }
         if (contains(text, "什么时候出发", "什么时候去", "几点走", "现在出发", "现在会出发", "等会儿去", "打算什么时候", "准备什么时候行动", "还要等多久")) {
             return ChatIntent.ACTION_TIMING;
         }
-        if (contains(text, "可以去", "别去", "不要去", "别走太远", "不要走太远", "早点回来", "你决定", "随你决定")) {
+        if (contains(text, "可以去", "别去", "不要去", "别走太远", "不要走太远", "早点回来", "你决定", "随你决定", "你留下", "让它留下", "你去看看")) {
             return ChatIntent.EVENT_ADVICE;
         }
         if (contains(text, "你喜欢做什么", "平时喜欢", "爱做什么")) return ChatIntent.PET_PREFERENCE;
         if (contains(text, "你在哪里", "你现在在哪里", "你在哪", "当前位置", "当前的位置", "现在的位置", "当前所在", "在哪儿", "什么地方", "跑去哪", "回家了吗", "还在外面")) {
             return ChatIntent.CURRENT_LOCATION;
         }
-        if (contains(text, "心情怎么样", "心情如何", "开心吗", "情绪怎么样")) return ChatIntent.CURRENT_MOOD;
+        if (contains(text, "心情怎么样", "心情如何", "心情好吗", "开心吗", "情绪怎么样", "现在感觉怎么样", "你感觉怎么样")) return ChatIntent.CURRENT_MOOD;
         if (contains(text, "在干嘛", "正在做什么", "现在做什么", "在做什么", "当前行为", "当前动作", "当前活动", "现在的行为", "现在的动作", "此刻在做", "正在干什么", "在睡觉", "累不累")) {
             return ChatIntent.CURRENT_ACTIVITY;
         }

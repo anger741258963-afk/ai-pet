@@ -209,6 +209,7 @@ class QuickReplyView {
 class PendingDecisionView {
   const PendingDecisionView({
     this.eventRecordId,
+    this.eventId,
     this.type,
     this.content,
     this.deadlineAt,
@@ -219,6 +220,7 @@ class PendingDecisionView {
     eventRecordId: json['eventRecordId'] == null
         ? null
         : _integer(json, 'eventRecordId'),
+    eventId: _string(json, 'eventId'),
     type: _string(json, 'type'),
     content: _string(json, 'content'),
     deadlineAt: _dateTime(json, 'deadlineAt'),
@@ -229,6 +231,7 @@ class PendingDecisionView {
   );
 
   final int? eventRecordId;
+  final String? eventId;
   final String? type;
   final String? content;
   final DateTime? deadlineAt;
@@ -243,6 +246,7 @@ class ProactiveMessageView {
     this.relatedMemoryId,
     this.createdAt,
     this.navigationTarget,
+    this.eventResultReadAt,
   });
 
   factory ProactiveMessageView.fromJson(Json json) => ProactiveMessageView(
@@ -258,6 +262,7 @@ class ProactiveMessageView {
             _json(json['navigationTarget']),
           )
         : null,
+    eventResultReadAt: _dateTime(json, 'eventResultReadAt'),
   );
 
   final int? messageId;
@@ -266,6 +271,10 @@ class ProactiveMessageView {
   final int? relatedMemoryId;
   final DateTime? createdAt;
   final ProactiveNavigationTargetView? navigationTarget;
+
+  /// Persisted server fact for an event-return message. A static message is not
+  /// automatically unread merely because it is still available in state.
+  final DateTime? eventResultReadAt;
 }
 
 enum ProactiveNavigationType {
@@ -335,6 +344,7 @@ class PetStateView {
     this.pendingDecision,
     this.displayState,
     this.scene,
+    this.latestInsight,
   });
 
   factory PetStateView.fromJson(Json json) => PetStateView(
@@ -359,6 +369,9 @@ class PetStateView {
     scene: json['scene'] is Map
         ? PetSceneView.fromJson(_json(json['scene']))
         : null,
+    latestInsight: json['latestInsight'] is Map
+        ? HomeInsightView.fromJson(_json(json['latestInsight']))
+        : null,
   );
 
   final String petNo;
@@ -374,6 +387,7 @@ class PetStateView {
   final PendingDecisionView? pendingDecision;
   final DisplayStateView? displayState;
   final PetSceneView? scene;
+  final HomeInsightView? latestInsight;
 
   String get naturalLocation => WorldDisplayResolver.safeLocation(location);
 
@@ -422,6 +436,36 @@ class PetStateView {
       : mood >= 40
       ? '心情平静'
       : '需要陪伴';
+}
+
+class HomeInsightView {
+  const HomeInsightView({
+    required this.id,
+    required this.type,
+    required this.title,
+    required this.text,
+    required this.targetType,
+    this.targetId,
+    this.occurredAt,
+  });
+
+  factory HomeInsightView.fromJson(Json json) => HomeInsightView(
+    id: _integer(json, 'id'),
+    type: _string(json, 'type') ?? '',
+    title: _string(json, 'title') ?? '',
+    text: _string(json, 'text') ?? '',
+    targetType: _string(json, 'targetType') ?? '',
+    targetId: json['targetId'] == null ? null : _integer(json, 'targetId'),
+    occurredAt: _dateTime(json, 'occurredAt'),
+  );
+
+  final int id;
+  final String type;
+  final String title;
+  final String text;
+  final String targetType;
+  final int? targetId;
+  final DateTime? occurredAt;
 }
 
 class PetSceneView {
@@ -473,19 +517,94 @@ class ProfileOverviewView {
     required this.pet,
     required this.growth,
     required this.milestones,
+    this.preferences = const [],
+    this.latestSharedMemory,
+    this.latestRelationshipMemory,
   });
 
   factory ProfileOverviewView.fromJson(Json json) => ProfileOverviewView(
     pet: ProfilePetOverviewView.fromJson(_json(json['pet'])),
     growth: ProfileGrowthOverviewView.fromJson(_json(json['growth'])),
+    latestSharedMemory: json['latestSharedMemory'] == null
+        ? null
+        : ProfileSharedMemoryPreviewView.fromJson(
+            _json(json['latestSharedMemory']),
+          ),
+    latestRelationshipMemory: json['latestRelationshipMemory'] == null
+        ? null
+        : ProfileRelationshipMemoryPreviewView.fromJson(
+            _json(json['latestRelationshipMemory']),
+          ),
     milestones: _jsonList(
       json['milestones'],
     ).map(ProfileMilestoneView.fromJson).toList(),
+    preferences: _jsonList(
+      json['preferences'],
+    ).map(PetPreferenceView.fromJson).toList(),
   );
 
   final ProfilePetOverviewView pet;
   final ProfileGrowthOverviewView growth;
+  final ProfileSharedMemoryPreviewView? latestSharedMemory;
+  final ProfileRelationshipMemoryPreviewView? latestRelationshipMemory;
   final List<ProfileMilestoneView> milestones;
+  final List<PetPreferenceView> preferences;
+}
+
+class PetPreferenceView {
+  const PetPreferenceView({required this.level, required this.text, this.id});
+
+  factory PetPreferenceView.fromJson(Json json) => PetPreferenceView(
+    id: json['id'] == null ? null : _integer(json, 'id'),
+    level: _string(json, 'level') ?? 'LIKE',
+    text: _string(json, 'text') ?? '',
+  );
+
+  final int? id;
+  final String level;
+  final String text;
+}
+
+class ProfileSharedMemoryPreviewView {
+  const ProfileSharedMemoryPreviewView({
+    required this.memoryId,
+    required this.title,
+    required this.summary,
+    String? displaySummary,
+    this.occurredAt,
+  }) : displaySummary = displaySummary ?? summary;
+
+  factory ProfileSharedMemoryPreviewView.fromJson(Json json) =>
+      ProfileSharedMemoryPreviewView(
+        memoryId: _integer(json, 'memoryId'),
+        title: _string(json, 'title') ?? '共同回忆',
+        summary: _string(json, 'summary') ?? '',
+        displaySummary:
+            _string(json, 'displaySummary') ?? _string(json, 'summary') ?? '',
+        occurredAt: _dateTime(json, 'occurredAt'),
+      );
+
+  final int memoryId;
+  final String title;
+  final String summary;
+  final String displaySummary;
+  final DateTime? occurredAt;
+}
+
+class ProfileRelationshipMemoryPreviewView {
+  const ProfileRelationshipMemoryPreviewView({
+    required this.group,
+    required this.content,
+  });
+
+  factory ProfileRelationshipMemoryPreviewView.fromJson(Json json) =>
+      ProfileRelationshipMemoryPreviewView(
+        group: _string(json, 'group') ?? '关于我们',
+        content: _string(json, 'content') ?? '',
+      );
+
+  final String group;
+  final String content;
 }
 
 class RelationshipMemoryView {
@@ -701,7 +820,7 @@ class ProfilePetOverviewView {
     personalityDescription: _string(json, 'personalityDescription') ?? '',
     companionDays: _integer(json, 'companionDays'),
     relationshipStageDisplayName:
-        _string(json, 'relationshipStageDisplayName') ?? '刚刚认识',
+        _string(json, 'relationshipStageDisplayName') ?? '关系阶段暂未记录',
     relationshipStageDescription:
         _string(json, 'relationshipStageDescription') ?? '',
   );
@@ -718,6 +837,7 @@ class ProfilePetOverviewView {
 class ProfileGrowthOverviewView {
   const ProfileGrowthOverviewView({
     this.sharedMemoryCount,
+    this.confirmedMemoryCount,
     this.completedExperienceCount,
   });
 
@@ -726,12 +846,16 @@ class ProfileGrowthOverviewView {
         sharedMemoryCount: json['sharedMemoryCount'] == null
             ? null
             : _integer(json, 'sharedMemoryCount'),
+        confirmedMemoryCount: json['confirmedMemoryCount'] == null
+            ? null
+            : _integer(json, 'confirmedMemoryCount'),
         completedExperienceCount: json['completedExperienceCount'] == null
             ? null
             : _integer(json, 'completedExperienceCount'),
       );
 
   final int? sharedMemoryCount;
+  final int? confirmedMemoryCount;
   final int? completedExperienceCount;
 }
 
@@ -865,6 +989,7 @@ class EventView {
     this.resultText,
     this.context,
     this.actionable = false,
+    this.resultReadAt,
   });
 
   factory EventView.fromJson(Json json) => EventView(
@@ -884,6 +1009,7 @@ class EventView {
         ? EventContextView.fromJson(_json(json['context']))
         : null,
     actionable: _boolean(json, 'actionable'),
+    resultReadAt: _dateTime(json, 'resultReadAt'),
   );
 
   final int recordId;
@@ -897,8 +1023,10 @@ class EventView {
   final String? resultText;
   final EventContextView? context;
   final bool actionable;
+  final DateTime? resultReadAt;
 
   bool get isCompleted => status == 'COMPLETED';
+  bool get isResultRead => resultReadAt != null;
 
   /// The server is the authority on whether this specific event instance accepts advice.
   /// Do not infer it from an unfinished status: a story can be progressing without a choice.
@@ -1061,6 +1189,11 @@ class ChatMessageView {
     this.failureType,
     this.failureCode,
     this.source,
+    this.eventRecordId,
+    this.notificationId,
+    this.openTopicId,
+    this.memoryId,
+    this.optionCode,
     this.navigationTarget,
   });
 
@@ -1096,6 +1229,11 @@ class ChatMessageView {
   final ChatMessageFailureType? failureType;
   final String? failureCode;
   final String? source;
+  final int? eventRecordId;
+  final int? notificationId;
+  final int? openTopicId;
+  final int? memoryId;
+  final String? optionCode;
   final ProactiveNavigationTargetView? navigationTarget;
 
   int? get serverMessageId => messageId;
@@ -1139,6 +1277,11 @@ class ChatMessageView {
         ? failureCode
         : null,
     source: source,
+    eventRecordId: eventRecordId,
+    notificationId: notificationId,
+    openTopicId: openTopicId,
+    memoryId: memoryId,
+    optionCode: optionCode,
     navigationTarget: navigationTarget,
   );
 

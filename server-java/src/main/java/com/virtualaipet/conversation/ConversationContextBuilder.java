@@ -21,14 +21,17 @@ public class ConversationContextBuilder {
         this.capabilities = capabilities;
     }
 
-    public ConversationContext build(RealitySnapshot reality, String message, List<String> recentConversation,
-                                     Map<String, String> userContext,
+    public ConversationContext build(RealitySnapshot reality, String message, List<String> previousMessages,
+        Map<String, String> userContext,
                                      Map<String, String> relationshipContext) {
-        Understanding result = understanding.understand(message, recentConversation);
+        Understanding result = understanding.understand(message, previousMessages);
+        ConversationFocus focus = understanding.focus(previousMessages, message, reality.currentTime());
+        ConversationSubject retrievalSubject = result.subject() == ConversationSubject.UNKNOWN
+            ? focus.subject() : result.subject();
         List<RetrievedMemory> relevant = memories.retrieve(reality.petId(), message, result.intent(),
-            reality.currentTime(), 4);
+            retrievalSubject, reality.currentTime(), 4);
         return new ConversationContext(reality.currentTime(), reality.timezone(), reality,
-            userContext, relationshipContext, recentConversation, relevant,
-            understanding.focus(recentConversation, message), capabilities.available(reality), result);
+            userContext, relationshipContext, message, previousMessages, relevant,
+            focus, capabilities.available(reality), result);
     }
 }

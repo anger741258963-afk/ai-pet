@@ -34,7 +34,7 @@ Future<void> runAppFlowScenario(WidgetTester tester) async {
   await tester.tap(find.byKey(const Key('onboarding-pet-next')));
   await tester.pumpAndSettle();
   await tester.enterText(find.byKey(const Key('onboarding-name-input')), '来福');
-  tester.testTextInput.hide();
+  FocusManager.instance.primaryFocus?.unfocus();
   await tester.pump();
   await tester.drag(find.byType(Scrollable).last, const Offset(0, -900));
   await tester.pumpAndSettle();
@@ -45,7 +45,7 @@ Future<void> runAppFlowScenario(WidgetTester tester) async {
     find.byKey(const Key('onboarding-chat-input')),
     '今天也辛苦啦',
   );
-  await tester.testTextInput.receiveAction(TextInputAction.send);
+  await tester.tap(find.byKey(const Key('onboarding-chat-send')));
   await tester.pumpAndSettle();
   final onboardingReply = find.byKey(const Key('onboarding-typewriter-reply'));
   expect(onboardingReply, findsOneWidget);
@@ -57,7 +57,7 @@ Future<void> runAppFlowScenario(WidgetTester tester) async {
   await _tapVisible(tester, find.text('进入它的小世界'));
 
   expect(find.byKey(const Key('home-status')), findsOneWidget);
-  expect(find.text('来福发现了一件事'), findsOneWidget);
+  expect(find.text('来福的此刻'), findsOneWidget);
 
   await tester.tap(find.text('聊天'));
   await tester.pumpAndSettle();
@@ -73,12 +73,9 @@ Future<void> runAppFlowScenario(WidgetTester tester) async {
   await _tapVisible(tester, find.byKey(const Key('secondary-back-button')));
   GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/home');
   await tester.pumpAndSettle();
-  await tester.drag(
-    find.byKey(const Key('home-scroll')),
-    const Offset(0, -900),
-  );
-  await tester.pumpAndSettle();
-  await _tapVisible(tester, find.byKey(const Key('pending-decision')));
+  await _tapVisible(tester, find.byKey(const Key('home-pet-speech-bubble')));
+  expect(find.byKey(const Key('chat-history-list')), findsOneWidget);
+  await _tapVisible(tester, find.byKey(const Key('chat-pending-event')));
   expect(find.byKey(const Key('event-detail-page')), findsOneWidget);
   await _tapVisible(tester, find.text('可以去，但要小心'));
   expect(find.text('它已经收到你的建议'), findsOneWidget);

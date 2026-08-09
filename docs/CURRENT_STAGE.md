@@ -1,5 +1,13 @@
 # 当前阶段
 
+**日期：** 2026-08-09
+**阶段：** P0_RELEASE_CLOSEOUT / FEATURE FREEZE
+**状态：** RELEASE CODE GATES IN PROGRESS
+
+Feature Freeze 期间只允许缺陷、一致性、生产基础设施与发布 QA。禁止新增产品功能、剧情、页面和 UI 重构。当前发布门禁、验证证据及外部签名/凭据事项统一记录在 [`P0_RELEASE_CLOSEOUT.md`](P0_RELEASE_CLOSEOUT.md)。以下内容保留为此前阶段历史记录。
+
+---
+
 **日期：** 2026-07-19  
 **阶段：** P0-RELATIONSHIP-CORE-F17  
 **状态：** IN PROGRESS

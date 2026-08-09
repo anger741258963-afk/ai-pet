@@ -22,7 +22,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('diary-detail')), findsOneWidget);
     expect(find.textContaining('傍晚的湖面很安静'), findsOneWidget);
-    expect(find.text('当时情绪 · 安定'), findsOneWidget);
+    expect(find.text('安定'), findsOneWidget);
+    expect(find.text('那天发生了什么'), findsOneWidget);
     expect(find.byKey(const Key('diary-favorite-button')), findsOneWidget);
     expect(find.byIcon(Icons.ios_share_outlined), findsNothing);
     expect(find.text('当日已确认记录'), findsNothing);
@@ -33,7 +34,11 @@ void main() {
       const Offset(0, -700),
     );
     await tester.pumpAndSettle();
-    expect(find.text('你的建议 · 把小翎带回小屋照顾'), findsOneWidget);
+    expect(find.text('你当时说'), findsOneWidget);
+    expect(find.text('把小翎带回小屋照顾'), findsOneWidget);
+    expect(find.text('后来'), findsOneWidget);
+    expect(find.text('事件结果 · 小翎被带回湖边小屋安静休息。'), findsNothing);
+    expect(find.text('小翎被带回湖边小屋安静休息。'), findsOneWidget);
     expect(find.text('关系变化 · +30'), findsNothing);
     expect(find.text('确认小翎的一边翅膀看起来受伤'), findsOneWidget);
   });

@@ -8,6 +8,7 @@ import com.virtualaipet.diary.DiaryFavoriteService;
 import com.virtualaipet.memory.SharedMemoryService;
 import com.virtualaipet.profile.ProfileOverviewService;
 import com.virtualaipet.relationship.RelationshipCoreService;
+import com.virtualaipet.relationship.PetPreferenceInsightService;
 import com.virtualaipet.care.PetCareService;
 import com.virtualaipet.timeline.PetTimelineService;
 import com.virtualaipet.auth.AuthInterceptor;
@@ -46,23 +47,33 @@ public class PetController {
     private final RelationshipCoreService relationshipCore;
     private final PetCareService care;
     private final PetTimelineService timeline;
+    private final PetPreferenceInsightService preferenceInsights;
 
     public PetController(PetService service, DailyDiaryService diaries, DiaryFavoriteService favorites,
                          OwnedPetResolver ownership, ChatAbuseGuard abuseGuard, SafetyFeedbackService safetyFeedback) {
-        this(service, diaries, favorites, ownership, abuseGuard, safetyFeedback, null, null, null, null, null);
+        this(service, diaries, favorites, ownership, abuseGuard, safetyFeedback, null, null, null, null, null, null);
     }
 
     public PetController(PetService service, DailyDiaryService diaries, DiaryFavoriteService favorites,
                          OwnedPetResolver ownership, ChatAbuseGuard abuseGuard, SafetyFeedbackService safetyFeedback,
                          SharedMemoryService sharedMemories) {
-        this(service, diaries, favorites, ownership, abuseGuard, safetyFeedback, sharedMemories, null, null, null, null);
+        this(service, diaries, favorites, ownership, abuseGuard, safetyFeedback, sharedMemories, null, null, null, null, null);
+    }
+
+    public PetController(PetService service, DailyDiaryService diaries, DiaryFavoriteService favorites,
+                         OwnedPetResolver ownership, ChatAbuseGuard abuseGuard, SafetyFeedbackService safetyFeedback,
+                         SharedMemoryService sharedMemories, ProfileOverviewService profileOverview,
+                         RelationshipCoreService relationshipCore, PetCareService care, PetTimelineService timeline) {
+        this(service, diaries, favorites, ownership, abuseGuard, safetyFeedback, sharedMemories, profileOverview,
+            relationshipCore, care, timeline, null);
     }
 
     @Autowired
     public PetController(PetService service, DailyDiaryService diaries, DiaryFavoriteService favorites,
                          OwnedPetResolver ownership, ChatAbuseGuard abuseGuard, SafetyFeedbackService safetyFeedback,
                          SharedMemoryService sharedMemories, ProfileOverviewService profileOverview,
-                         RelationshipCoreService relationshipCore, PetCareService care, PetTimelineService timeline) {
+                         RelationshipCoreService relationshipCore, PetCareService care, PetTimelineService timeline,
+                         PetPreferenceInsightService preferenceInsights) {
         this.service = service;
         this.diaries = diaries;
         this.favorites = favorites;
@@ -74,6 +85,7 @@ public class PetController {
         this.relationshipCore = relationshipCore;
         this.care = care;
         this.timeline = timeline;
+        this.preferenceInsights = preferenceInsights;
     }
 
     @GetMapping("/pets/{petNo}/care-state") public CareStateView careState(@org.springframework.web.bind.annotation.RequestAttribute(AuthInterceptor.ATTRIBUTE) CurrentUserContext user,@PathVariable String petNo){ ownership.require(user.userId(),petNo); var s=care.state(petNo); return new CareStateView(s.currentNeed(),s.availableActions(),s.recommendedActions(),s.nextRefreshAt(),s.careAvailable(),s.unavailableReason(),s.expectedReturnAt(),s.returnTimeStatus()); }
@@ -136,7 +148,24 @@ public class PetController {
     @GetMapping("/pets/{petNo}/state")
     public StateView state(@org.springframework.web.bind.annotation.RequestAttribute(AuthInterceptor.ATTRIBUTE) CurrentUserContext user, @PathVariable String petNo) {
         ownership.require(user.userId(), petNo);
-        return service.state(petNo);
+        var state = service.state(petNo);
+        var insight = requirePreferenceInsights().latestUnseen(petNo);
+        return new StateView(state.petNo(), state.location(), state.action(), state.status(), state.energy(), state.mood(),
+            state.stateStartedAt(), state.stateExpectedEndAt(), state.nextEventTime(), state.proactiveMessage(),
+            state.pendingDecision(), state.displayState(), state.scene(), insight == null ? null : new InsightView(
+                insight.id(), insight.type(), insight.title(), insight.text(), insight.targetType(),
+                insight.targetId(), insight.occurredAt()));
+    }
+
+    @PostMapping("/pets/{petNo}/insights/{insightId}/seen")
+    public InsightView markInsightSeen(
+        @org.springframework.web.bind.annotation.RequestAttribute(AuthInterceptor.ATTRIBUTE) CurrentUserContext user,
+        @PathVariable String petNo, @PathVariable long insightId
+    ) {
+        ownership.require(user.userId(), petNo);
+        var insight = requirePreferenceInsights().markSeen(petNo, insightId);
+        return new InsightView(insight.id(), insight.type(), insight.title(), insight.text(), insight.targetType(),
+            insight.targetId(), insight.occurredAt());
     }
 
     @GetMapping("/pets/{petNo}/events/today")
@@ -150,6 +179,13 @@ public class PetController {
                            @PathVariable String petNo, @PathVariable long recordId) {
         ownership.require(user.userId(), petNo);
         return service.event(petNo, recordId);
+    }
+
+    @PostMapping("/pets/{petNo}/events/{recordId}/read")
+    public EventView markEventResultRead(@org.springframework.web.bind.annotation.RequestAttribute(AuthInterceptor.ATTRIBUTE) CurrentUserContext user,
+                                         @PathVariable String petNo, @PathVariable long recordId) {
+        ownership.require(user.userId(), petNo);
+        return service.markEventResultRead(petNo, recordId);
     }
 
     @PostMapping("/pets/{petNo}/events/{recordId}/choice")
@@ -194,9 +230,17 @@ public class PetController {
         return new ProfileOverviewView(new ProfilePetOverviewView(pet.petNo(), pet.name(), pet.personalityCode(),
             pet.personalityDisplayName(), pet.personalityDescription(), pet.companionDays(), pet.relationshipStageCode(),
             pet.relationshipStageDisplayName(), pet.relationshipStageDescription()),
-            new ProfileGrowthOverviewView(growth.sharedMemoryCount(), growth.completedExperienceCount()),
+            new ProfileGrowthOverviewView(growth.sharedMemoryCount(), growth.confirmedMemoryCount(), growth.completedExperienceCount()),
+            value.latestSharedMemory() == null ? null : new ProfileSharedMemoryPreviewView(
+                value.latestSharedMemory().memoryId(), value.latestSharedMemory().title(),
+                value.latestSharedMemory().summary(), value.latestSharedMemory().displaySummary(),
+                value.latestSharedMemory().occurredAt()),
+            value.latestRelationshipMemory() == null ? null : new ProfileRelationshipMemoryPreviewView(
+                value.latestRelationshipMemory().group(), value.latestRelationshipMemory().content()),
             value.milestones().stream().map(item -> new ProfileMilestoneView(item.milestoneId(), item.title(), item.occurredAt(),
-                item.relatedMemoryId(), item.relatedEventRecordId())).toList());
+                item.relatedMemoryId(), item.relatedEventRecordId())).toList(),
+            requirePreferenceInsights().revealedPreferences(petNo).stream().map(item ->
+                new PetPreferenceView(item.id(), item.level(), item.text())).toList());
     }
 
     @GetMapping("/pets/{petNo}/relationship-memories")
@@ -440,6 +484,11 @@ public class PetController {
     private ProfileOverviewService requireProfileOverview() {
         if (profileOverview == null) throw new IllegalStateException("Profile overview service is unavailable");
         return profileOverview;
+    }
+
+    private PetPreferenceInsightService requirePreferenceInsights() {
+        if (preferenceInsights == null) throw new IllegalStateException("Preference insight service is unavailable");
+        return preferenceInsights;
     }
 
     private PetTimelineService requireTimeline() {

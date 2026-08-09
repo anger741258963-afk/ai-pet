@@ -7,6 +7,7 @@ import 'services/app_services.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final config = AppConfig.fromEnvironment();
+  config.validateForStartup();
   config.logDebugConfiguration();
   final services = AppServices.production(config);
   runApp(VirtualPetApp(services: services));

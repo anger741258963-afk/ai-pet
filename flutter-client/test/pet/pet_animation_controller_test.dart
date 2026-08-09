@@ -34,6 +34,17 @@ void main() {
     expect(controller.mood, PetMood.happy);
   });
 
+  test('sleeping and outing reject a reply-reveal talking signal', () {
+    final controller = PetAnimationController()..showSleeping();
+    controller.beginReplyReveal();
+    expect(controller.talking, isFalse);
+
+    controller.showOuting();
+    controller.beginReplyReveal();
+    expect(controller.talking, isFalse);
+    expect(controller.state, PetVisualState.outing);
+  });
+
   test('tap and blink are repeatable one-shot signals while awake', () {
     final controller = PetAnimationController();
 

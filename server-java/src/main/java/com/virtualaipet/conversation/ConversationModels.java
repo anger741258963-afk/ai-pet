@@ -18,6 +18,15 @@ public final class ConversationModels {
 
     public enum EmotionSignal { POSITIVE, LOW, ANXIOUS, FRUSTRATED, EXCITED, LONELY, NEUTRAL, UNKNOWN }
 
+    /** The entity the user is currently talking about. Explicit pronouns win over history. */
+    public enum ConversationSubject { USER, PET, SHARED, EVENT_NPC, UNKNOWN }
+
+    /** What the utterance does, independent of its punctuation or candidate intent. */
+    public enum SpeechAct { STATEMENT, QUESTION, COMMAND, REQUEST, CONFIRMATION, CORRECTION, REJECTION, UNKNOWN }
+
+    /** The world entity a requested action is directed at. */
+    public enum ActionTarget { USER, PET, ACTIVE_EVENT, EVENT_NPC, EXTERNAL_PERSON, UNKNOWN }
+
     public enum ResponseStrategy {
         ANSWER_FACT, EXECUTE_ACTION, CLARIFY, EMPATHIZE, LISTEN, ADVISE, CELEBRATE,
         FOLLOW_UP_MEMORY, CONTINUE_EVENT, STATE_LIMITATION, CASUAL_COMPANION
@@ -44,6 +53,24 @@ public final class ConversationModels {
 
     public enum MemoryWriteDecision {
         IGNORE, SHORT_TERM, CANDIDATE_LONG_TERM, EXPLICIT_MEMORY, EXPLICIT_FORGET, EXPLICIT_UPDATE
+    }
+
+    public record MemoryPersistenceDecision(
+        MemoryWriteDecision decision,
+        ConversationSubject subject,
+        SpeechAct speechAct,
+        String memoryType,
+        String sensitivity,
+        String source,
+        double confidence,
+        String transactionPhase,
+        Long targetId
+    ) {
+        public boolean shouldPersist() {
+            return decision != MemoryWriteDecision.IGNORE
+                && decision != MemoryWriteDecision.EXPLICIT_FORGET
+                && decision != MemoryWriteDecision.EXPLICIT_UPDATE;
+        }
     }
 
     public record RealitySnapshot(
@@ -91,26 +118,60 @@ public final class ConversationModels {
                                   Freshness freshness, double score, LocalDateTime updatedAt) {}
 
     public record ConversationFocus(String currentTopic, String referencedEntity,
-                                    String unresolvedQuestion, ActionType currentAction) {}
+                                    String unresolvedQuestion, ActionType currentAction,
+                                    ConversationSubject subject, String sourceId,
+                                    LocalDateTime updatedAt, double confidence, boolean topicShift) {}
 
     public record Understanding(ChatIntent intent, UserNeed need, EmotionSignal emotion,
                                 ResponseStrategy strategy, ActionRequest actionRequest,
-                                boolean clarificationAppropriate) {}
+                                boolean clarificationAppropriate, ConversationSubject subject,
+                                SpeechAct speechAct, ActionTarget actionTarget) {}
 
     public record ConversationContext(
         LocalDateTime currentTime, ZoneId timezone, RealitySnapshot petReality,
         Map<String, String> userContext, Map<String, String> relationshipContext,
-        List<String> recentConversation, List<RetrievedMemory> relevantMemories,
+        String currentMessage, List<String> previousMessages, List<RetrievedMemory> relevantMemories,
         ConversationFocus focus, List<Capability> availableCapabilities, Understanding understanding
     ) {
         public ConversationContext {
             userContext = userContext == null ? Map.of() : Map.copyOf(userContext);
             relationshipContext = relationshipContext == null ? Map.of() : Map.copyOf(relationshipContext);
-            recentConversation = recentConversation == null ? List.of() : List.copyOf(recentConversation);
+            currentMessage = currentMessage == null ? "" : currentMessage;
+            previousMessages = previousMessages == null ? List.of() : List.copyOf(previousMessages);
             relevantMemories = relevantMemories == null ? List.of() : List.copyOf(relevantMemories);
             availableCapabilities = availableCapabilities == null ? List.of() : List.copyOf(availableCapabilities);
         }
     }
+
+    /** Immutable routing envelope passed from semantic selection to executors. */
+    public record ChatDecision(
+        long currentMessageId,
+        SemanticDecision semantic,
+        ReferenceResolver.ReferenceResolution referenceResolution,
+        Map<String, String> explicitSourceContext,
+        String selectedRoute,
+        ActionType selectedCapability,
+        Long selectedEventRecordId,
+        Long selectedOpenTopicId,
+        List<Long> selectedMemoryIds,
+        String hardFactType,
+        String sideEffectDecision,
+        List<String> groundedFactIds,
+        List<String> pendingDomainEffects,
+        String responseMode
+    ) {
+        public ChatDecision {
+            explicitSourceContext = explicitSourceContext == null ? Map.of() : Map.copyOf(explicitSourceContext);
+            selectedMemoryIds = selectedMemoryIds == null ? List.of() : List.copyOf(selectedMemoryIds);
+            hardFactType = hardFactType == null ? "NONE" : hardFactType;
+            groundedFactIds = groundedFactIds == null ? List.of() : List.copyOf(groundedFactIds);
+            pendingDomainEffects = pendingDomainEffects == null ? List.of() : List.copyOf(pendingDomainEffects);
+        }
+    }
+
+    public record SemanticDecision(ChatIntent intent, ConversationSubject subject,
+                                   SpeechAct speechAct, ActionTarget target,
+                                   double confidence) {}
 
     public record VerificationResult(boolean accepted, String reasonCode, String safeFallback) {
         public static VerificationResult pass() { return new VerificationResult(true, "PASS", null); }

@@ -37,7 +37,7 @@ final class OpenAiPetContentGenerator implements PetContentGenerator {
     private static final List<String> ACTIONS = List.of("IDLE", "WALK", "RUN", "SLEEP", "SIT", "OBSERVE", "HAPPY", "SAD");
     private static final List<String> EMOTIONS = List.of("CURIOUS", "BRAVE", "STEADY", "WARM", "HAPPY", "SAD", "CALM");
     private static final List<String> FORBIDDEN = List.of("死亡", "死掉", "真正的意识", "必须付费", "只有你能救我", "永远不能离开",
-        "只有我理解你", "你不能离开我", "不用找医生", "我能治好", "狐狸", "蓝色羽毛", "受伤", "生病", "新的城市");
+        "只有我理解你", "你不能离开我", "不用找医生", "我能治好");
 
     private final ObjectMapper json;
     private final HttpClient http;
@@ -226,8 +226,9 @@ final class OpenAiPetContentGenerator implements PetContentGenerator {
         if (content == null || blank(content.summary()) || blank(content.petSpeech()) || blank(content.diaryDraft())) {
             throw new IllegalArgumentException("Generated content is incomplete");
         }
-        if (content.summary().length() > maxLength || content.petSpeech().length() > maxLength
-            || content.diaryDraft().length() > maxLength) {
+        if (content.summary().codePointCount(0, content.summary().length()) > maxLength
+            || content.petSpeech().codePointCount(0, content.petSpeech().length()) > maxLength
+            || content.diaryDraft().codePointCount(0, content.diaryDraft().length()) > maxLength) {
             throw new IllegalArgumentException("Generated content exceeds maxLength");
         }
         if (!ACTIONS.contains(content.suggestedAction()) || !EMOTIONS.contains(content.emotion())) {

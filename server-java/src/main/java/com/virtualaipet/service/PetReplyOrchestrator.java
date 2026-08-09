@@ -47,13 +47,25 @@ public class PetReplyOrchestrator {
         long latencyMs = Math.max(0, (System.nanoTime() - started) / 1_000_000);
         String relevanceFailure = "SUCCESS".equals(generated.status())
             ? relevanceFailure(context, generated.content().petSpeech()) : null;
+        String verifiedFallback = null;
         if (relevanceFailure == null && "SUCCESS".equals(generated.status())) {
             var verification = verifier.verify(context, generated.content().petSpeech());
-            if (!verification.accepted()) relevanceFailure = verification.reasonCode();
+            if (!verification.accepted()) {
+                relevanceFailure = verification.reasonCode();
+                verifiedFallback = verification.safeFallback();
+            }
         }
         boolean succeeded = "SUCCESS".equals(generated.status()) && relevanceFailure == null;
         if (!succeeded) {
             String reason = relevanceFailure == null ? generated.failureReason() : relevanceFailure;
+            if (verifiedFallback != null && !verifiedFallback.isBlank()) {
+                GenerationResult fallbackResult = GenerationResult.fallback(
+                    new PetGeneratedContent(verifiedFallback, verifiedFallback, verifiedFallback, "CALM", "IDLE"),
+                    "VERIFIER_REJECTED:" + reason);
+                return new OrchestrationResult(fallbackResult, context.detectedIntent().name(), requestedPath,
+                    "VERIFIER_SAFE_FALLBACK", modelInvoked, false, "VERIFIER_SAFE_FALLBACK",
+                    context.groundedFactIds(), context.actionResult() != null, "OUTPUT_REJECTED", latencyMs);
+            }
             throw providerFailure(reason);
         }
         String safetyDecision = generated.failureReason() != null && generated.failureReason().startsWith("OUTPUT_SAFETY_")

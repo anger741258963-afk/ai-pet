@@ -59,5 +59,21 @@ flutter build ios --no-codesign
 flutter build macos
 ```
 
+Production 构建必须显式传入 HTTPS API：
+
+```bash
+flutter build ios --release --no-codesign \
+  --dart-define=APP_ENV=production \
+  --dart-define=API_BASE_URL=https://api.example.com/api
+```
+
+Android Release 不再使用 debug 签名。复制 `android/key.properties.example` 为被 Git 忽略的 `android/key.properties`，并配置外部 release keystore 后再生成商店产物；`ALLOW_UNSIGNED_RELEASE=true` 仅用于 CI/本地编译 QA。
+
+仓库级发布门禁：
+
+```bash
+P0_RELEASE_API_BASE_URL=https://api.example.com/api ../tools/p0-release-closeout.sh
+```
+
 接口对照、架构、Unity 迁移差异和实测结果见 `docs/`。
 在 iPhone 15 Pro Max（iOS 26）真机运行请直接查看 [`../docs/IOS_DEVICE_RUN.md`](../docs/IOS_DEVICE_RUN.md)。

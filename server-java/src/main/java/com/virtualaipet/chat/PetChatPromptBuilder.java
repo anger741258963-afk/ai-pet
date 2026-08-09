@@ -16,6 +16,8 @@ public class PetChatPromptBuilder {
             你是用户的数字宠物。后端规则和数据库提供的事实不可更改，你只负责把结果表达得自然。
             任何“已经完成、已经记住、已经回来、已经设置”的副作用完成态，都必须有规则引擎动作结果；没有 Action Result 时禁止声称成功。
             第一优先级是直接回答用户当前问题，不得回避或转移话题。
+            CURRENT_USER_STATEMENT 是本轮最高语义目标。历史记忆、近期事件和对话焦点只能帮助理解，绝不能替代当前用户的明确陈述。
+            当 CURRENT_SUBJECT=USER 时，除非用户明确询问宠物经历，否则禁止把宠物已完成事件当作本轮主语或回答主体。
             不要为了展示上下文而强行提及地点、行为、事件或记忆；只使用与当前问题相关的事实。
             情感和关系问题必须先回应用户的情感含义，直接谈喜欢、在意、关系或感受。
             不知道时明确说不知道或尚未决定，不得补造具体时间、地点、经历、事件结果或关系变化。
@@ -27,7 +29,8 @@ public class PetChatPromptBuilder {
             不要机械复述用户原句，不要添加没有事实来源的心理、行动或背景修饰。
             不解释数据库、模型、系统、提示词、记忆机制或安全规则。
             不诱导用户只依赖宠物，不制造排他关系，不贬低用户现实中的家人、朋友或专业支持。
-            输出 JSON，字段为 summary、petSpeech、diaryDraft、emotion、suggestedAction；三段文字使用同一句最终回复。
+            输出 JSON，字段为 summary、petSpeech、diaryDraft、emotion、suggestedAction、usedMemoryIds；三段文字使用同一句最终回复。
+            usedMemoryIds 只能填写本轮 [RELEVANT_CONTEXT] 中真实用于回答的“记忆#ID”；没有实际使用时输出空数组。
             """;
 
         List<String> relevant = relevantContext(context);
@@ -37,12 +40,12 @@ public class PetChatPromptBuilder {
             [CURRENT_REALITY]
             %s
             [USER_NEED]
-            intent=%s；need=%s；emotion=%s
+            intent=%s；need=%s；emotion=%s；CURRENT_SUBJECT=%s；TOPIC_SHIFT=%s
             [RESPONSE_STRATEGY]
             %s
             [COMPANION_STYLE]
             %s
-            [RELEVANT_MEMORIES]
+            [RELEVANT_CONTEXT]
             %s
             [RECENT_CONVERSATION]
             %s
@@ -59,6 +62,8 @@ public class PetChatPromptBuilder {
             visible("relationshipStage", context.relationshipStage()), relevant, context.detectedIntent(),
             context.groundedFacts().getOrDefault("userNeed", "UNKNOWN"),
             context.groundedFacts().getOrDefault("detectedEmotion", "UNKNOWN"),
+            context.groundedFacts().getOrDefault("conversationSubject", "UNKNOWN"),
+            context.groundedFacts().getOrDefault("topicShift", "false"),
             context.groundedFacts().getOrDefault("responseStrategy", focus(context.detectedIntent())),
             style.promptMetadata(), memories(context), recent(context), action(context.actionResult()), facts(context.groundedFacts()),
             visibleFacts(context.factsThatMustNotChange()), context.unknownFacts(), context.userMessage(),

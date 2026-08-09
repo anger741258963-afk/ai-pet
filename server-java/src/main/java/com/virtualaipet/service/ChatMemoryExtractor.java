@@ -82,7 +82,7 @@ public final class ChatMemoryExtractor {
             uncertain ? 0.55 : 0.95, uncertain ? MemoryStatus.CANDIDATE : MemoryStatus.ACTIVE,
             kind.importance(), nervous(text) ? "NERVOUS" : "CALM",
             eventDate.atStartOfDay(), eventDate.plusDays(1).atTime(LocalTime.MAX),
-            "USER_UPCOMING_EVENT:" + kind.eventType(), sourceMessageId,
+            "USER_UPCOMING_EVENT:" + kind.eventType() + ":" + eventDate, sourceMessageId,
             null,
             List.of("CHAT", "USER_UPCOMING_EVENT", kind.eventType())));
 
@@ -93,7 +93,7 @@ public final class ChatMemoryExtractor {
         LocalDateTime followUpStart = eventDate.atTime(18, 0);
         LocalDateTime followUpEnd = eventDate.plusDays(2).atTime(21, 0);
         topic.put("topicType", kind.eventType());
-        topic.put("topicKey", "USER_EVENT:" + kind.eventType());
+        topic.put("topicKey", "USER_EVENT:" + kind.eventType() + ":" + eventDate);
         topic.put("summary", "你提到过" + kind.title() + "，等你愿意时可以告诉我结果。");
         topic.put("dueAt", eventDate.toString());
         topic.put("followUpWindowStart", followUpStart.toString());
@@ -103,7 +103,7 @@ public final class ChatMemoryExtractor {
         topic.put("delayCount", 0);
         candidates.add(new MemoryCandidate(MemoryType.OPEN_TOPIC, kind.eventType(), topic,
             0.9, MemoryStatus.ACTIVE, kind.importance(), "CALM", now, followUpEnd,
-            "OPEN_TOPIC:" + kind.eventType(), sourceMessageId, null,
+            "OPEN_TOPIC:" + kind.eventType() + ":" + eventDate, sourceMessageId, null,
             List.of("CHAT", "OPEN_TOPIC", kind.eventType())));
     }
 
@@ -227,9 +227,12 @@ public final class ChatMemoryExtractor {
     }
 
     private EventKind eventKind(String text) {
+        if (text.contains("医院") || text.contains("门诊") || text.contains("看病")) return new EventKind("HOSPITAL_VISIT", "去医院", 86);
         if (text.contains("面试")) return new EventKind("JOB_INTERVIEW", "面试", 85);
         if (text.contains("考试")) return new EventKind("EXAM", "考试", 80);
         if (text.contains("答辩")) return new EventKind("DEFENSE", "答辩", 82);
+        if (text.contains("旅行") || text.contains("旅游")) return new EventKind("TRAVEL", "旅行", 76);
+        if (text.contains("上班") || text.contains("工作")) return new EventKind("WORK_EVENT", "工作", 74);
         return null;
     }
 

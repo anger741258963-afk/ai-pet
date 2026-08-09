@@ -39,9 +39,11 @@ public class RelationshipCoreService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     private final AppClock clock;
+    private final PetPreferenceInsightService preferenceInsights;
 
-    public RelationshipCoreService(JdbcTemplate jdbc, ObjectMapper json, AppClock clock) {
-        this.jdbc = jdbc; this.json = json; this.clock = clock;
+    public RelationshipCoreService(JdbcTemplate jdbc, ObjectMapper json, AppClock clock,
+                                   PetPreferenceInsightService preferenceInsights) {
+        this.jdbc = jdbc; this.json = json; this.clock = clock; this.preferenceInsights = preferenceInsights;
     }
 
     public List<MemoryView> memories(String petNo) {
@@ -237,7 +239,9 @@ public class RelationshipCoreService {
     @Transactional
     public void recordMeaningfulChat(long petId, LocalDateTime at) {
         ensureRelationship(petId, at);
+        String before = stage(petId);
         jdbc.update("UPDATE pet_relationship_state SET bond=LEAST(100,bond+1),trust=LEAST(100,trust+1),familiarity=LEAST(100,familiarity+1),last_meaningful_contact_at=?,version=version+1 WHERE pet_id=?", at, petId);
+        preferenceInsights.recordRelationshipStageChange(petId, before, stage(petId), at, "CHAT", null);
         String emotion = jdbc.query("SELECT emotion_code FROM pet_relationship_state WHERE pet_id=?", (rs, n) -> rs.getString(1), petId).stream().findFirst().orElse("CALM");
         if ("MISS".equals(emotion)) applyEmotion(petId, "HAPPY", "USER_RETURNED", at, 38, 2);
     }
@@ -261,6 +265,7 @@ public class RelationshipCoreService {
             result.put("touchHabit", regionText(rs.getString(1)) + " · " + rs.getString(2));
             return 0;
         }, petId);
+        result.putAll(preferenceInsights.promptFacts(petId));
         return Map.copyOf(result);
     }
 
@@ -273,6 +278,7 @@ public class RelationshipCoreService {
         if (!"NEW".equals(stage)) {
             upsertHabitMemory(pet, region, stage, now);
             if (!stage.equals(previous)) createTouchHabitNotice(pet, region, stage, now);
+            if ("PREFERRED".equals(stage)) preferenceInsights.revealTouchPreference(pet.id(), region, now);
         }
     }
 
@@ -303,7 +309,7 @@ public class RelationshipCoreService {
 
     private void ensureTouchRows(Pet pet) { for (String region : SUPPORTED_REGIONS) jdbc.update("INSERT IGNORE INTO pet_touch_preference(pet_id,region_code,base_affinity) VALUES (?,?,?)", pet.id(), region, baseAffinity(personalityCode(pet.personality()), region)); }
     private void ensureRelationship(long petId, LocalDateTime now) { jdbc.update("INSERT IGNORE INTO pet_relationship_state(pet_id,last_meaningful_contact_at) VALUES (?,?)", petId, now); }
-    private void markContact(long petId, LocalDateTime now, boolean positive) { ensureRelationship(petId, now); jdbc.update("UPDATE pet_relationship_state SET familiarity=LEAST(100,familiarity+1),bond=LEAST(100,bond+?),comfort=LEAST(100,comfort+1),last_meaningful_contact_at=?,last_positive_interaction_at=CASE WHEN ? THEN ? ELSE last_positive_interaction_at END,version=version+1 WHERE pet_id=?", positive ? 2 : 0, now, positive, now, petId); }
+    private void markContact(long petId, LocalDateTime now, boolean positive) { ensureRelationship(petId, now); String before=stage(petId); jdbc.update("UPDATE pet_relationship_state SET familiarity=LEAST(100,familiarity+1),bond=LEAST(100,bond+?),comfort=LEAST(100,comfort+1),last_meaningful_contact_at=?,last_positive_interaction_at=CASE WHEN ? THEN ? ELSE last_positive_interaction_at END,version=version+1 WHERE pet_id=?", positive ? 2 : 0, now, positive, now, petId); preferenceInsights.recordRelationshipStageChange(petId,before,stage(petId),now,"TOUCH",null); }
     /** One centralized precedence gate prevents ordinary feedback from overwriting a stronger state. */
     private void applyEmotion(long petId, String code, String cause, LocalDateTime now, int intensity, int hours) {
         ensureRelationship(petId, now);

@@ -2,6 +2,8 @@
 
 虚拟 AI 宠物 MVP，当前方向定义为“一只有自己生活的陪伴型 AI 宠物”。已实现 S5 Spring Boot 最小服务端、S6 Unity 联调、S7 AI 表达和 S7.1 首页直聊/记忆连接。
 
+当前已进入 Feature Freeze。只接受缺陷修复、一致性修复、生产基础设施和发布 QA；发布门禁与尚需外部凭据完成的步骤见 [`docs/P0_RELEASE_CLOSEOUT.md`](docs/P0_RELEASE_CLOSEOUT.md)。
+
 ## 启动
 
 数据库结构以 `docs/ddl.sql` 为准。确认本机 MySQL 已创建 `ai_pet` 后运行：

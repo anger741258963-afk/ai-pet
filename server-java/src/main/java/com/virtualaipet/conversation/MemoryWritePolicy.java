@@ -7,6 +7,22 @@ import org.springframework.stereotype.Component;
 /** Separates short conversation state from durable user facts. */
 @Component
 public class MemoryWritePolicy {
+    public MemoryPersistenceDecision plan(String raw, Understanding understanding,
+                                          String source, Long targetId) {
+        MemoryWriteDecision decision = decide(raw, understanding);
+        String memoryType = switch (decision) {
+            case SHORT_TERM -> "USER_CURRENT_STATE";
+            case EXPLICIT_MEMORY -> "USER_EXPLICIT";
+            case EXPLICIT_FORGET, EXPLICIT_UPDATE -> "TARGETED_MUTATION";
+            case CANDIDATE_LONG_TERM -> "AUTO_EXTRACTED";
+            default -> "NONE";
+        };
+        return new MemoryPersistenceDecision(decision, understanding.subject(),
+            understanding.speechAct(), memoryType, sensitive(raw) ? "SENSITIVE" : "NORMAL",
+            source == null || source.isBlank() ? "CHAT" : source,
+            understanding.actionRequest().confidence(), "FINALIZE", targetId);
+    }
+
     public MemoryWriteDecision decide(String raw, Understanding understanding) {
         String text = raw == null ? "" : raw.trim();
         return switch (understanding.actionRequest().actionType()) {
@@ -32,5 +48,10 @@ public class MemoryWritePolicy {
     private boolean contains(String value, String... terms) {
         for (String term : terms) if (value.contains(term)) return true;
         return false;
+    }
+
+    private boolean sensitive(String raw) {
+        String value = raw == null ? "" : raw.toLowerCase();
+        return contains(value, "密码", "验证码", "银行卡", "身份证", "api key", "token", "sk-");
     }
 }

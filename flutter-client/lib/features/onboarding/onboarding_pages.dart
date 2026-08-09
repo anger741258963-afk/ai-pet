@@ -537,6 +537,7 @@ class _FirstChatStepState extends State<_FirstChatStep> {
                     ),
                     const SizedBox(width: AppSpacing.xs),
                     IconButton.filled(
+                      key: const Key('onboarding-chat-send'),
                       onPressed: chat.sending ? null : _send,
                       icon: const Icon(Icons.arrow_upward_rounded),
                     ),

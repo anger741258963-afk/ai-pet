@@ -35,6 +35,14 @@ public class RelevantMemoryRetriever {
 
     public List<RetrievedMemory> retrieve(long petId, String query, ChatIntent intent,
                                           LocalDateTime now, int requestedLimit) {
+        // Compatibility callers of this overload are user-memory recall paths.
+        // New conversation routing always supplies an explicit subject below.
+        return retrieve(petId, query, intent, ConversationSubject.USER, now, requestedLimit);
+    }
+
+    /** Eligibility is applied before ranking so a user-life turn cannot be crowded out by pet history. */
+    public List<RetrievedMemory> retrieve(long petId, String query, ChatIntent intent, ConversationSubject subject,
+                                          LocalDateTime now, int requestedLimit) {
         int limit = Math.max(1, Math.min(requestedLimit, 5));
         Set<String> queryTerms = terms(query);
         List<Candidate> candidates = jdbc.query("""
@@ -45,17 +53,26 @@ public class RelevantMemoryRetriever {
               AND sensitivity_level<>'SENSITIVE'
               AND (valid_from IS NULL OR valid_from<=? OR memory_type='USER_UPCOMING_EVENT')
               AND (valid_until IS NULL OR valid_until>=?)
+              AND (
+                (?='USER' AND (memory_type LIKE 'USER_%' OR memory_type IN ('OPEN_TOPIC','INTERACTION_HABIT','RELATIONSHIP','RELATIONSHIP_MEMORY','PROMISE')))
+                OR (?='PET' AND (memory_type LIKE 'PET_%' OR memory_type IN ('NPC_RELATION','UNRESOLVED_CLUE','RELATIONSHIP','RELATIONSHIP_MEMORY','PROMISE')))
+                OR (?='SHARED' AND memory_type IN ('SHARED_IMPORTANT_EVENT','PET_EXPERIENCE','RELATIONSHIP','RELATIONSHIP_MEMORY','PROMISE'))
+                OR (?='EVENT_NPC' AND memory_type IN ('PET_EXPERIENCE','SHARED_IMPORTANT_EVENT','NPC_RELATION','UNRESOLVED_CLUE'))
+                OR (?='UNKNOWN' AND memory_type IN ('USER_FACT','USER_PREFERENCE','USER_CURRENT_STATE','RELATIONSHIP','RELATIONSHIP_MEMORY','PROMISE'))
+              )
             ORDER BY is_important DESC,importance DESC,updated_at DESC
             LIMIT ?
             """, (rs, row) -> new Candidate(rs.getLong("id"), rs.getString("memory_type"),
             rs.getString("subject"), rs.getString("content"), rs.getInt("importance"),
             rs.getBoolean("is_important"), time(rs.getTimestamp("created_at")),
             time(rs.getTimestamp("updated_at")), time(rs.getTimestamp("last_recalled_at")),
-            rs.getInt("recall_count")), petId, now, now, CANDIDATE_LIMIT);
+            rs.getInt("recall_count")), petId, now, now, subject.name(), subject.name(), subject.name(), subject.name(),
+            subject.name(), CANDIDATE_LIMIT);
 
         boolean explicitRecall = explicitRecall(query, intent);
         List<Scored> scored = new ArrayList<>();
         for (Candidate candidate : candidates) {
+            if (!eligible(candidate, subject)) continue;
             String display = display(candidate);
             double relevance = relevance(queryTerms, candidate, display);
             if (!explicitRecall && relevance <= 0) continue;
@@ -84,14 +101,30 @@ public class RelevantMemoryRetriever {
                 null, null, candidate.id(), java.util.Map.of("memory_type", candidate.type(),
                     "source_type", sourceType(candidate), "rank", rank + 1)));
         }
-        if (!selected.isEmpty()) {
-            jdbc.batchUpdate("UPDATE pet_memory SET last_recalled_at=?,recall_count=recall_count+1 WHERE id=?",
-                selected, selected.size(), (statement, value) -> {
-                    statement.setTimestamp(1, Timestamp.valueOf(now));
-                    statement.setLong(2, value.candidate().id());
-                });
-        }
         return List.copyOf(result);
+    }
+
+    /** Called only after a reply has committed and these memory ids were actually provided to it. */
+    public void recordUsed(List<Long> memoryIds, LocalDateTime now) {
+        if (memoryIds == null || memoryIds.isEmpty()) return;
+        List<Long> ids = memoryIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) return;
+        jdbc.batchUpdate("UPDATE pet_memory SET last_recalled_at=?,recall_count=recall_count+1 WHERE id=?",
+            ids, ids.size(), (statement, id) -> {
+                statement.setTimestamp(1, Timestamp.valueOf(now));
+                statement.setLong(2, id);
+            });
+    }
+
+    private boolean eligible(Candidate candidate, ConversationSubject subject) {
+        String type = candidate.type();
+        return switch (subject) {
+            case USER -> type.startsWith("USER_") || List.of("OPEN_TOPIC", "INTERACTION_HABIT", "RELATIONSHIP", "RELATIONSHIP_MEMORY", "PROMISE").contains(type);
+            case PET -> type.startsWith("PET_") || List.of("NPC_RELATION", "UNRESOLVED_CLUE", "RELATIONSHIP", "RELATIONSHIP_MEMORY", "PROMISE").contains(type);
+            case SHARED -> List.of("SHARED_IMPORTANT_EVENT", "PET_EXPERIENCE", "RELATIONSHIP", "RELATIONSHIP_MEMORY", "PROMISE").contains(type);
+            case EVENT_NPC -> List.of("PET_EXPERIENCE", "SHARED_IMPORTANT_EVENT", "NPC_RELATION", "UNRESOLVED_CLUE").contains(type);
+            case UNKNOWN -> List.of("USER_FACT", "USER_PREFERENCE", "USER_CURRENT_STATE", "RELATIONSHIP", "RELATIONSHIP_MEMORY", "PROMISE").contains(type);
+        };
     }
 
     public double scoreForTest(String query, String type, String subject, String content, int importance,

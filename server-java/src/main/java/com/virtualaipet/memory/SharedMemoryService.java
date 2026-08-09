@@ -90,7 +90,13 @@ public class SharedMemoryService {
      * repeated request cannot create another shared memory.
      */
     public ExplicitRequestResult recordExplicitRequest(long petId, long requestMessageId, String message, LocalDateTime occurredAt) {
-        if (!explicitRequest(message)) return ExplicitRequestResult.notRequestedResult();
+        ExplicitRequestPlan plan = planExplicitRequest(petId, requestMessageId, message, occurredAt);
+        return applyExplicitRequest(plan, occurredAt);
+    }
+
+    /** Resolves the explicit target without persisting it before reply acceptance. */
+    public ExplicitRequestPlan planExplicitRequest(long petId, long requestMessageId, String message, LocalDateTime occurredAt) {
+        if (!explicitRequest(message)) return ExplicitRequestPlan.notRequestedPlan();
         ContextMessage source = jdbc.query("""
             SELECT id,content FROM pet_chat_message
             WHERE pet_id=? AND id<? AND role='USER' AND content IS NOT NULL AND TRIM(content)<>''
@@ -99,17 +105,25 @@ public class SharedMemoryService {
             """, (rs, row) -> new ContextMessage(rs.getLong("id"), rs.getString("content")), petId, requestMessageId,
             occurredAt.minusMinutes(15))
             .stream().findFirst().orElse(null);
-        if (source == null || explicitRequest(source.content())) return ExplicitRequestResult.contextRequiredResult();
+        if (source == null || explicitRequest(source.content())) return ExplicitRequestPlan.contextRequiredPlan();
         String excerpt = preview(source.content(), 96);
-        Map<String, Object> snapshot = Map.of("sourceMessageId", source.id(), "requestMessageId", requestMessageId,
+        return new ExplicitRequestPlan(true, false, petId, source.id(), requestMessageId, excerpt);
+    }
+
+    /** Persists a pre-resolved target in the caller's finalize transaction. */
+    public ExplicitRequestResult applyExplicitRequest(ExplicitRequestPlan plan, LocalDateTime occurredAt) {
+        if (plan == null || !plan.requested()) return ExplicitRequestResult.notRequestedResult();
+        if (plan.contextRequired()) return ExplicitRequestResult.contextRequiredResult();
+        String excerpt = plan.excerpt();
+        Map<String, Object> snapshot = Map.of("sourceMessageId", plan.sourceMessageId(), "requestMessageId", plan.requestMessageId(),
             "sourceText", excerpt, "occurredAt", occurredAt.toString());
         int inserted = jdbc.update("""
             INSERT IGNORE INTO shared_memory
               (pet_id,memory_type,generation_reason,source_type,source_id,memory_key,title,content,emotion,snapshot_json,importance_level,occurred_at)
             VALUES (?,'COMPANION','EXPLICIT_USER_REQUEST','CHAT_MESSAGE',?,?,'你想让我记住的今天',?,'WARM',CAST(? AS JSON),70,?)
-            """, petId, source.id(), "CHAT_MESSAGE:" + source.id() + ":COMPANION",
+            """, plan.petId(), plan.sourceMessageId(), "CHAT_MESSAGE:" + plan.sourceMessageId() + ":COMPANION",
             "你希望我把这件事记住：\n\n“" + excerpt + "”\n\n我会把这份托付留在共同回忆里，等以后再和你一起回看。", toJson(snapshot), occurredAt);
-        if (inserted == 1) recordCreated(petId, null, "COMPANION", "CHAT_MESSAGE:" + source.id() + ":COMPANION");
+        if (inserted == 1) recordCreated(plan.petId(), null, "COMPANION", "CHAT_MESSAGE:" + plan.sourceMessageId() + ":COMPANION");
         return ExplicitRequestResult.recordedResult();
     }
 
@@ -238,6 +252,11 @@ public class SharedMemoryService {
         public static ExplicitRequestResult notRequestedResult() { return new ExplicitRequestResult(false, false, false, null); }
         static ExplicitRequestResult contextRequiredResult() { return new ExplicitRequestResult(true, true, false, "你想让我记下刚才哪件事？"); }
         static ExplicitRequestResult recordedResult() { return new ExplicitRequestResult(true, false, true, "我把这件事记下来了。"); }
+    }
+    public record ExplicitRequestPlan(boolean requested, boolean contextRequired, long petId,
+                                      long sourceMessageId, long requestMessageId, String excerpt) {
+        static ExplicitRequestPlan notRequestedPlan() { return new ExplicitRequestPlan(false, false, 0, 0, 0, null); }
+        static ExplicitRequestPlan contextRequiredPlan() { return new ExplicitRequestPlan(true, true, 0, 0, 0, null); }
     }
     private record Pet(long id) {}
     private record ContextMessage(long id, String content) {}

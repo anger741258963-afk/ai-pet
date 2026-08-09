@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../models/api_models.dart';
 import '../auth/auth_state.dart';
+import '../home/pet_state.dart';
 import 'relationship_state.dart';
 
 class RelationshipMemoryPage extends StatefulWidget {
@@ -78,6 +79,7 @@ class _Body extends StatelessWidget {
         ],
       );
     }
+    final petName = context.watch<PetState>().pet?.name ?? '它';
     const groups = ['待你确认', '关于你', '关于我们', '它形成的习惯'];
     return ListView(
       key: const Key('relationship-memory-page'),
@@ -89,7 +91,7 @@ class _Body extends StatelessWidget {
       ),
       children: [
         Text(
-          '你可以确认、修改或让它忘掉一件事。',
+          '这些是$petName真正记住的事情。你始终可以确认、修改，或让它忘记。',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         if (state.memoryError != null) ...[
@@ -114,7 +116,12 @@ class _Body extends StatelessWidget {
             ))
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: _MemoryCard(memory: item, state: state, petNo: petNo),
+                child: _MemoryCard(
+                  memory: item,
+                  state: state,
+                  petNo: petNo,
+                  petName: petName,
+                ),
               ),
           ],
         ],
@@ -128,10 +135,12 @@ class _MemoryCard extends StatelessWidget {
     required this.memory,
     required this.state,
     required this.petNo,
+    required this.petName,
   });
   final RelationshipMemoryView memory;
   final RelationshipState state;
   final String petNo;
+  final String petName;
 
   @override
   Widget build(BuildContext context) {
@@ -155,10 +164,21 @@ class _MemoryCard extends StatelessWidget {
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: Text(
-                  confirmed ? (memory.important ? '已记住 · 重要' : '已记住') : '待你确认',
-                  key: Key('relationship-memory-status-${memory.memoryId}'),
-                  style: Theme.of(context).textTheme.labelLarge,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      memory.group,
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    Text(
+                      confirmed
+                          ? (memory.important ? '已确认 · 已设为重要' : '已确认')
+                          : '待你确认',
+                      key: Key('relationship-memory-status-${memory.memoryId}'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
                 ),
               ),
               if (busy)
@@ -171,20 +191,32 @@ class _MemoryCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(memory.content, style: Theme.of(context).textTheme.bodyLarge),
+          if (confirmed) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              '这是你确认让$petName记住的一件事。',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
           const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.xs,
-            runSpacing: AppSpacing.xs,
-            children: [
-              if (!confirmed)
-                FilledButton.tonal(
-                  onPressed: busy
-                      ? null
-                      : () => state.confirm(petNo, memory.memoryId),
-                  child: const Text('确认记住'),
+          if (!confirmed)
+            FilledButton.tonal(
+              onPressed: busy
+                  ? null
+                  : () => state.confirm(petNo, memory.memoryId),
+              child: const Text('确认记住'),
+            )
+          else
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: busy ? null : () => _edit(context),
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('修改'),
                 ),
-              if (confirmed)
-                FilledButton.tonal(
+                OutlinedButton.icon(
                   onPressed: busy
                       ? null
                       : () => state.important(
@@ -192,20 +224,33 @@ class _MemoryCard extends StatelessWidget {
                           memory.memoryId,
                           !memory.important,
                         ),
-                  child: Text(memory.important ? '取消重要' : '标记重要'),
+                  icon: Icon(
+                    memory.important
+                        ? Icons.star_rounded
+                        : Icons.star_border_rounded,
+                    size: 18,
+                  ),
+                  label: Text(memory.important ? '已设为重要' : '设为重要'),
                 ),
-              TextButton(
-                onPressed: busy ? null : () => _edit(context),
-                child: const Text('修改'),
+              ],
+            ),
+          if (!confirmed)
+            TextButton(
+              onPressed: busy ? null : () => _edit(context),
+              child: const Text('先修改'),
+            ),
+          const Divider(height: AppSpacing.lg),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: busy ? null : () => _forget(context),
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+                visualDensity: VisualDensity.compact,
               ),
-              TextButton(
-                onPressed: busy ? null : () => _forget(context),
-                style: TextButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.error,
-                ),
-                child: Text(confirmed ? '忘记这件事' : '不记住'),
-              ),
-            ],
+              icon: const Icon(Icons.delete_outline_rounded, size: 18),
+              label: Text(confirmed ? '忘记这件事' : '不记住'),
+            ),
           ),
         ],
       ),
@@ -228,7 +273,7 @@ class _MemoryCard extends StatelessWidget {
       builder: (dialog) => AlertDialog(
         title: Text(memory.confirmed ? '让它忘记这件事？' : '不记住这件事？'),
         content: Text(
-          memory.confirmed ? '忘记后，它不会再在聊天里引用这件事。' : '它不会把这件事当作长期记忆。',
+          memory.confirmed ? '忘记后，它之后的聊天不会再使用这条记忆。' : '它不会把这件事当作长期记忆。',
         ),
         actions: [
           TextButton(

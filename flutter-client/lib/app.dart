@@ -129,7 +129,17 @@ class _VirtualPetAppState extends State<VirtualPetApp>
           ),
           StatefulShellBranch(
             routes: [
-              GoRoute(path: '/chat', builder: (_, _) => const ChatPage()),
+              GoRoute(
+                path: '/chat',
+                builder: (_, state) => ChatPage(
+                  entrySourceType: state.uri.queryParameters['sourceType'],
+                  entrySourceId: state.uri.queryParameters['sourceId'],
+                  entryEventRecordId: int.tryParse(
+                    state.uri.queryParameters['eventRecordId'] ?? '',
+                  ),
+                  initialDraft: state.uri.queryParameters['draft'],
+                ),
+              ),
             ],
           ),
           StatefulShellBranch(
@@ -166,6 +176,11 @@ class _VirtualPetAppState extends State<VirtualPetApp>
         path: '/profile/pet/edit',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (_, _) => const EditPetPage(),
+      ),
+      GoRoute(
+        path: '/profile/pet/preferences',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) => const PetPreferencesPage(),
       ),
       GoRoute(
         path: '/profile/remembered',

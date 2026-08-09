@@ -42,6 +42,7 @@ public class ChatSchemaInitializer implements ApplicationRunner {
               session_id BIGINT UNSIGNED NOT NULL COMMENT '聊天会话ID',
               pet_id BIGINT UNSIGNED NOT NULL COMMENT '宠物ID',
               request_id VARCHAR(128) DEFAULT NULL COMMENT '客户端请求幂等ID；建议仅USER和PROACTIVE消息写入',
+              reply_to_message_id BIGINT UNSIGNED DEFAULT NULL COMMENT 'PET回复精确关联的USER消息ID',
               role VARCHAR(16) NOT NULL COMMENT 'USER/PET/SYSTEM',
               content TEXT NOT NULL COMMENT '消息内容',
               message_type VARCHAR(32) NOT NULL DEFAULT 'NORMAL' COMMENT 'NORMAL/EVENT/ADVICE/DELAYED/PROACTIVE',
@@ -53,6 +54,7 @@ public class ChatSchemaInitializer implements ApplicationRunner {
               created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
               PRIMARY KEY (id),
               UNIQUE KEY uk_pet_chat_message_request (pet_id, request_id),
+              UNIQUE KEY uk_pet_chat_message_reply_to (reply_to_message_id),
               KEY idx_pet_chat_message_session_time (session_id, created_at),
               KEY idx_pet_chat_message_pet_time (pet_id, created_at),
               KEY idx_pet_chat_message_event (related_event_record_id),
@@ -61,6 +63,8 @@ public class ChatSchemaInitializer implements ApplicationRunner {
               CONSTRAINT fk_pet_chat_message_pet FOREIGN KEY (pet_id) REFERENCES pet (id)
                 ON DELETE CASCADE ON UPDATE CASCADE,
               CONSTRAINT fk_pet_chat_message_event FOREIGN KEY (related_event_record_id) REFERENCES pet_event_record (id)
+                ON DELETE SET NULL ON UPDATE CASCADE,
+              CONSTRAINT fk_pet_chat_message_reply_to FOREIGN KEY (reply_to_message_id) REFERENCES pet_chat_message (id)
                 ON DELETE SET NULL ON UPDATE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='宠物聊天消息'
             """);

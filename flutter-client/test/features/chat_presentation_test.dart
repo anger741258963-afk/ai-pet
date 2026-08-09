@@ -28,6 +28,27 @@ void main() {
     expect(result, hasLength(2));
   });
 
+  test('event quick questions retain their exact source record', () {
+    final result = resolver.questionItems(_snapshot(withEvent: true), const []);
+
+    expect(result, hasLength(2));
+    expect(result.map((item) => item.sourceType), {'EVENT_QUICK_QUESTION'});
+    expect(result.map((item) => item.sourceId), {'11'});
+    expect(result.map((item) => item.eventRecordId), {11});
+  });
+
+  test('completed event binds only the event question, never current mood', () {
+    final result = resolver.questionItems(_completedSnapshot(), const []);
+
+    expect(result, hasLength(2));
+    expect(result.first.label, '后来怎么样了？');
+    expect(result.first.sourceType, 'EVENT_QUICK_QUESTION');
+    expect(result.first.eventRecordId, 11);
+    expect(result.last.label, '你现在心情怎么样？');
+    expect(result.last.sourceType, 'CHAT_QUICK_QUESTION');
+    expect(result.last.eventRecordId, isNull);
+  });
+
   test('already asked semantic question is removed', () {
     final result = resolver.questions(_snapshot(), [
       _message(ChatRole.user, '你现在在哪儿？', DateTime(2026, 7, 18, 10)),
@@ -111,6 +132,28 @@ PetSnapshot _snapshot({bool withEvent = false}) => PetSnapshot(
             content: '我想去树林附近看看，你觉得呢？',
           )
         : null,
+  ),
+  petName: '栗子',
+  updatedAt: DateTime(2026, 7, 18),
+  revision: 1,
+);
+
+PetSnapshot _completedSnapshot() => PetSnapshot(
+  source: const PetStateView(
+    petNo: 'PET_001',
+    location: 'LAKE_HOUSE',
+    action: 'SIT',
+    status: 'HOME_IDLE_AFTER_EVENT',
+    energy: 70,
+    mood: 65,
+    proactiveMessage: ProactiveMessageView(
+      type: 'EVENT_RETURN',
+      content: '我回来了。',
+      navigationTarget: ProactiveNavigationTargetView(
+        type: ProactiveNavigationType.historicalEvent,
+        eventRecordId: 11,
+      ),
+    ),
   ),
   petName: '栗子',
   updatedAt: DateTime(2026, 7, 18),

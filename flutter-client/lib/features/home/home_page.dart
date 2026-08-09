@@ -13,6 +13,7 @@ import '../../models/api_models.dart';
 import '../auth/auth_state.dart';
 import '../chat/chat_policy_state.dart';
 import '../chat/chat_state.dart';
+import 'event_presentation.dart';
 import 'home_content_resolver.dart';
 import 'home_state.dart';
 import 'scene_asset_registry.dart';
@@ -43,26 +44,33 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Timer? _replyRevealTimer;
   Timer? _careBubbleTimer;
   Timer? _careCooldownTimer;
+  Timer? _homeSpeechTimer;
+  int _homeSpeechGeneration = 0;
+  String? _lastPresentedBubbleKey;
   int _visibleReplyLength = 0;
   String? _preloadedScene;
   String? _careSubmittingAction;
-  bool _recallingOuting = false;
   CareVisualFeedback? _careFeedback;
   _HomePetBubble? _careBubble;
   final Map<String, DateTime> _careCooldowns = {};
+  final Set<int> _seenInsightRequests = {};
+  late final PetAnimationController _petVisual;
 
   @override
   void initState() {
     super.initState();
+    _petVisual = context.read<PetAnimationController>();
     WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _stopReplyReveal());
     WidgetsBinding.instance.removeObserver(this);
     _replyRevealTimer?.cancel();
     _careBubbleTimer?.cancel();
     _careCooldownTimer?.cancel();
+    _homeSpeechTimer?.cancel();
     super.dispose();
   }
 
@@ -90,27 +98,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     ]);
   }
 
-  Future<void> _recallNormalOuting() async {
-    final petNo = context.read<AuthState>().petNo;
-    if (petNo == null || _recallingOuting) return;
-    setState(() => _recallingOuting = true);
-    final restored = await context.read<HomeState>().recallNormalOuting(petNo);
-    if (!mounted) return;
-    setState(() => _recallingOuting = false);
-    if (!restored) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('暂时没能叫它回家，请再试一次。')));
-      return;
-    }
-    context.read<PetAnimationController>().showHappy();
-    await Future.wait([
-      context.read<ChatPolicyState>().refresh(petNo),
-      context.read<ChatState>().load(petNo),
-    ]);
-  }
-
-  Future<bool> send(String value) async {
+  Future<bool> send(String value, {QuickQuestionPresentation? question}) async {
     final text = value.trim();
     final petNo = context.read<AuthState>().petNo;
     final chat = context.read<ChatState>();
@@ -122,7 +110,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
     );
     context.read<PetAnimationController>().showThinking();
-    final success = await chat.send(petNo, text);
+    final success = await chat.send(
+      petNo,
+      text,
+      source: question?.sourceType,
+      eventRecordId: question?.eventRecordId,
+    );
     if (!mounted) return success;
     if (success) {
       if (chat.safetyNotice case final notice?) {
@@ -135,13 +128,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         );
         return true;
       }
-      context.read<PetAnimationController>().showTalking();
       final reply = chat.latestReply?.reply.trim() ?? '';
       _startReplyReveal(
         reply: reply.isEmpty ? '我已经收到你的话了。' : reply,
         identity: chat.latestReplyRequestId,
       );
-      await context.read<HomeState>().refresh(petNo);
+      final result = chat.latestReply;
+      final action = result?.suggestedAction?.trim().toUpperCase();
+      final domainChanged =
+          question?.eventRecordId != null ||
+          result?.memoryCreated == true ||
+          (action != null &&
+              action.isNotEmpty &&
+              action != 'IDLE' &&
+              !action.startsWith('PROFILE_GENDER_CONFIRM:'));
+      if (domainChanged) await context.read<HomeState>().refresh(petNo);
       return true;
     }
     context.read<PetAnimationController>().showSad();
@@ -156,6 +157,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   void _showChatFeedback(_HomeChatFeedback feedback) {
     _replyRevealTimer?.cancel();
+    if (feedback.phase != _HomeChatFeedbackPhase.reply) _stopReplyReveal();
     if (mounted) {
       setState(() {
         _chatFeedback = feedback;
@@ -166,6 +168,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   void _startReplyReveal({required String reply, String? identity}) {
     _replyRevealTimer?.cancel();
+    _cancelHomeSpeech();
     if (!mounted) return;
     setState(() {
       _chatFeedback = _HomeChatFeedback(
@@ -175,6 +178,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       );
       _visibleReplyLength = reply.length.clamp(0, 2);
     });
+    if (_speechCanReveal()) {
+      context.read<PetAnimationController>().beginReplyReveal();
+    }
     _replyRevealTimer = Timer.periodic(AppMotion.streamingStep, (_) {
       if (!mounted) return;
       final complete = _visibleReplyLength >= reply.length;
@@ -197,23 +203,91 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _replyRevealTimer?.cancel();
     if (!mounted) return;
     setState(() => _visibleReplyLength = feedback!.message.length);
-    context.read<PetAnimationController>().showHappy();
+    _restorePetVisual();
   }
 
-  void _openPrimary(HomePrimaryContent primary) {
-    switch (primary.kind) {
-      case HomePrimaryKind.pendingAdvice:
-        final eventId = primary.eventRecordId;
-        context.push(eventId == null ? '/today' : '/events/$eventId');
-      case HomePrimaryKind.eventResult || HomePrimaryKind.proactiveMessage:
-        if (primary.actionLabel == '去互动') {
-          context.push('/interaction');
-        } else if (primary.sharedMemoryId case final memoryId?) {
-          context.push('/memories/$memoryId');
-        } else {
-          context.go('/chat');
-        }
+  bool _speechCanReveal() {
+    final source = context.read<HomeState>().snapshot?.source;
+    if (source == null || _isOuting(source.status)) return false;
+    final action = source.action.trim().toUpperCase();
+    final status = source.status.trim().toUpperCase();
+    return action != 'SLEEP' && status != 'SLEEPING';
+  }
+
+  void _stopReplyReveal() {
+    _petVisual.endReplyReveal();
+  }
+
+  void _restorePetVisual() {
+    final visual = context.read<PetAnimationController>();
+    final source = context.read<HomeState>().snapshot?.source;
+    final status = source?.status.trim().toUpperCase();
+    if (source?.action.trim().toUpperCase() == 'SLEEP' ||
+        status == 'SLEEPING') {
+      visual.showSleeping();
+    } else if (source != null && _isOuting(source.status)) {
+      visual.showOuting();
+    } else {
+      visual.showIdle();
     }
+  }
+
+  void _openSpeech(HomePetSpeech speech) {
+    final eventRecordId = speech.eventRecordId;
+    if (eventRecordId == null) {
+      context.go('/chat');
+      return;
+    }
+    final sourceType = speech.sourceType == HomeSpeechSourceType.pendingAdvice
+        ? 'EVENT_ADVICE'
+        : 'EVENT_QUICK_QUESTION';
+    context.go(
+      Uri(
+        path: '/chat',
+        queryParameters: {
+          'sourceType': sourceType,
+          'eventRecordId': '$eventRecordId',
+        },
+      ).toString(),
+    );
+  }
+
+  void _openQuestion(QuickQuestionPresentation question) {
+    context.go(
+      Uri(
+        path: '/chat',
+        queryParameters: {
+          'draft': question.label,
+          'sourceType': question.sourceType,
+          'sourceId': ?question.sourceId,
+          if (question.eventRecordId case final eventRecordId?)
+            'eventRecordId': '$eventRecordId',
+        },
+      ).toString(),
+    );
+  }
+
+  void _openInsight(HomeInsightView insight) {
+    switch (insight.targetType) {
+      case 'PET_PREFERENCES':
+        context.push('/profile/pet/preferences');
+      case 'RELATIONSHIP_GROWTH':
+        context.push('/growth');
+    }
+  }
+
+  void _markInsightSeen(String petNo, HomeInsightView insight) {
+    if (!_seenInsightRequests.add(insight.id)) return;
+    unawaited(
+      context
+          .read<HomeState>()
+          .gateway
+          .markInsightSeen(petNo, insight.id)
+          .catchError((Object _) {
+            _seenInsightRequests.remove(insight.id);
+            return insight;
+          }),
+    );
   }
 
   Future<void> _openCareAction(String action) async {
@@ -331,16 +405,51 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   _HomePetBubble _bubbleFor(HomePetSpeech ambient) =>
-      _careBubble ??
+      (ambient.sourceType == HomeSpeechSourceType.pendingAdvice ||
+              ambient.sourceType == HomeSpeechSourceType.eventResult ||
+              ambient.sourceType == HomeSpeechSourceType.proactiveMessage
+          ? null
+          : _careBubble) ??
       _HomePetBubble(
         source: switch (ambient.sourceType) {
           HomeSpeechSourceType.pendingAdvice ||
+          HomeSpeechSourceType.eventResult ||
           HomeSpeechSourceType.proactiveMessage ||
           HomeSpeechSourceType.todayThought => PetBubbleSource.importantMessage,
           _ => PetBubbleSource.ambientStatus,
         },
         text: ambient.text,
       );
+
+  void _queueAmbientSpeech(HomePetSpeech speech) {
+    final key = speech.presentationKey;
+    if (key == null ||
+        key == _lastPresentedBubbleKey ||
+        speech.sourceType == HomeSpeechSourceType.chatReply ||
+        speech.sourceType == HomeSpeechSourceType.status) {
+      return;
+    }
+    _lastPresentedBubbleKey = key;
+    final generation = ++_homeSpeechGeneration;
+    _homeSpeechTimer?.cancel();
+    if (!_speechCanReveal()) return;
+    _petVisual.beginReplyReveal();
+    final codePoints = speech.text.runes.length;
+    final duration = Duration(
+      milliseconds: (900 + codePoints * 28).clamp(900, 2200),
+    );
+    _homeSpeechTimer = Timer(duration, () {
+      if (!mounted || generation != _homeSpeechGeneration) return;
+      _petVisual.endReplyReveal();
+    });
+  }
+
+  void _cancelHomeSpeech() {
+    _homeSpeechGeneration++;
+    _homeSpeechTimer?.cancel();
+    _homeSpeechTimer = null;
+    _petVisual.endReplyReveal();
+  }
 
   HomePetSpeech? _chatSpeech() {
     final feedback = _chatFeedback;
@@ -379,8 +488,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       latestChatReply: _chatSpeech(),
       care: home.care,
     );
-    final primary = model.primary;
     final bubble = _bubbleFor(model.petSpeech);
+    final insight = snapshot.source.latestInsight;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _queueAmbientSpeech(model.petSpeech);
+    });
     final scene = SceneAssetRegistry.resolveProtocol(
       family: snapshot.source.scene?.family,
       timePeriod: snapshot.source.scene?.timePeriod,
@@ -396,7 +509,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return AppScaffold(
       bottomNavigationBar: _HomeChatDock(
         petName: snapshot.petName,
-        questions: model.questions,
+        questions: model.questionItems,
         // The nested home scaffold removes view insets from its body while it
         // reflows the fixed dock. Read the platform view directly so the
         // question rail still disappears whenever the software keyboard opens.
@@ -404,7 +517,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         sending: chat.sending,
         maxMessageCodePoints: policy.maxMessageCodePoints,
         canSend: policy.canSend,
-        showQuestions: primary != null,
+        showQuestions: model.questionItems.isNotEmpty,
+        onQuestionTap: _openQuestion,
         disabledMessage:
             inlineError ??
             (policy.policy == null
@@ -412,98 +526,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 : !policy.policy!.canSend
                 ? '今天的聊天次数已经用完，明天再来和它聊聊吧。'
                 : null),
-        onSend: send,
+        onSend: (text, [question]) => send(text, question: question),
       ),
       body: RefreshIndicator(
         onRefresh: refresh,
-        child: primary == null
-            ? _QuietHomeBody(
-                greeting: model.greeting,
-                headline: model.headline,
-                speech: bubble.text,
-                environmentSummary: model.environmentSummary,
-                onPetTap: () => _openCareAction('TOUCH'),
-                petTapEnabled: _canTouch(snapshot.source, home.care),
-                onSpeechTap: () => context.go('/chat'),
-                scene: scene,
-                petName: snapshot.petName,
-                petState: snapshot.source,
-                care: home.care,
-                careSubmittingAction: _careSubmittingAction,
-                careCooldowns: _careCooldowns,
-                onCareAction: _openCareAction,
-                careFeedback: _careFeedback,
-                recallingOuting: _recallingOuting,
-                onRecallOuting: _recallNormalOuting,
-                onReturnDue: refresh,
-              )
-            : ListView(
-                key: const Key('home-scroll'),
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.page,
-                  AppSpacing.lg,
-                  AppSpacing.page,
-                  AppSpacing.xl,
-                ),
-                children: [
-                  _HomeHeader(
-                    greeting: model.greeting,
-                    headline: model.headline,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 720),
-                      child: PetHeroCard(
-                        key: const Key('pet-hero-card'),
-                        speech: bubble.text,
-                        environmentSummary: model.environmentSummary,
-                        onPetTap: () => _openCareAction('TOUCH'),
-                        petTapEnabled: _canTouch(snapshot.source, home.care),
-                        onSpeechTap: () => context.go('/chat'),
-                        backgroundAssetPath: scene.assetPath,
-                        backgroundAlignment: scene.backgroundAlignment,
-                        petAnchor: scene.petAnchor,
-                        petWidthFactor: scene.petWidthFactor,
-                        speechBubbleAnchor: scene.speechBubbleAnchor,
-                        statusAnchor: scene.statusAnchor,
-                        petVisualScale: scene.petVisualScale,
-                        petVisualOffset: scene.petVisualOffset,
-                        petFeedbackScale: _careFeedback?.petScale ?? 1,
-                        petFeedbackOffset:
-                            _careFeedback?.petOffset ?? Offset.zero,
-                        sceneOverlay: _careFeedback == null
-                            ? null
-                            : CareSceneOverlay(
-                                key: ValueKey(_careFeedback),
-                                feedback: _careFeedback!,
-                                petAnchor: scene.petAnchor,
-                              ),
-                        hidePet: _isOuting(snapshot.source.status),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  _PrimaryHomeContent(
-                    primary: primary,
-                    onTap: () => _openPrimary(primary),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  _CarePanel(
-                    petName: snapshot.petName,
-                    petState: snapshot.source,
-                    care: home.care,
-                    submittingAction: _careSubmittingAction,
-                    cooldowns: _careCooldowns,
-                    onAction: _openCareAction,
-                    onRecall: _recallNormalOuting,
-                    recalling: _recallingOuting,
-                    onReturnDue: refresh,
-                  ),
-                ],
-              ),
+        child: _HomeExperienceBody(
+          greeting: model.greeting,
+          headline: model.headline,
+          speech: bubble.text,
+          environmentSummary: model.environmentSummary,
+          onPetTap: () => _openCareAction('TOUCH'),
+          petTapEnabled: _canTouch(snapshot.source, home.care),
+          onSpeechTap: () => _openSpeech(model.petSpeech),
+          scene: scene,
+          petName: snapshot.petName,
+          petState: snapshot.source,
+          care: home.care,
+          careSubmittingAction: _careSubmittingAction,
+          careCooldowns: _careCooldowns,
+          onCareAction: _openCareAction,
+          careFeedback: _careFeedback,
+          insight: insight,
+          onInsightTap: insight == null ? null : () => _openInsight(insight),
+          onInsightPresented: insight == null
+              ? null
+              : () => _markInsightSeen(snapshot.petNo, insight),
+        ),
       ),
     );
   }
@@ -561,8 +609,8 @@ class _HomeHeader extends StatelessWidget {
   );
 }
 
-class _QuietHomeBody extends StatelessWidget {
-  const _QuietHomeBody({
+class _HomeExperienceBody extends StatelessWidget {
+  const _HomeExperienceBody({
     required this.greeting,
     required this.headline,
     required this.speech,
@@ -578,9 +626,9 @@ class _QuietHomeBody extends StatelessWidget {
     required this.careCooldowns,
     required this.onCareAction,
     required this.careFeedback,
-    required this.recallingOuting,
-    required this.onRecallOuting,
-    required this.onReturnDue,
+    required this.insight,
+    required this.onInsightTap,
+    required this.onInsightPresented,
   });
 
   final String greeting;
@@ -598,9 +646,9 @@ class _QuietHomeBody extends StatelessWidget {
   final Map<String, DateTime> careCooldowns;
   final ValueChanged<String> onCareAction;
   final CareVisualFeedback? careFeedback;
-  final bool recallingOuting;
-  final Future<void> Function() onRecallOuting;
-  final Future<void> Function() onReturnDue;
+  final HomeInsightView? insight;
+  final VoidCallback? onInsightTap;
+  final VoidCallback? onInsightPresented;
 
   @override
   Widget build(BuildContext context) => CustomScrollView(
@@ -669,14 +717,93 @@ class _QuietHomeBody extends StatelessWidget {
             submittingAction: careSubmittingAction,
             cooldowns: careCooldowns,
             onAction: onCareAction,
-            onRecall: onRecallOuting,
-            recalling: recallingOuting,
-            onReturnDue: onReturnDue,
           ),
         ),
       ),
+      if (insight case final value?)
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.page,
+            AppSpacing.md,
+            AppSpacing.page,
+            AppSpacing.sm,
+          ),
+          sliver: SliverToBoxAdapter(
+            child: _HomeInsightRow(
+              insight: value,
+              onTap: onInsightTap,
+              onPresented: onInsightPresented,
+            ),
+          ),
+        ),
     ],
   );
+}
+
+class _HomeInsightRow extends StatelessWidget {
+  const _HomeInsightRow({
+    required this.insight,
+    required this.onTap,
+    required this.onPresented,
+  });
+
+  final HomeInsightView insight;
+  final VoidCallback? onTap;
+  final VoidCallback? onPresented;
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => onPresented?.call());
+    return Semantics(
+      button: true,
+      label: '${insight.title}，${insight.text}',
+      child: InkWell(
+        key: const Key('home-latest-insight'),
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadii.medium),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.xs,
+            vertical: AppSpacing.sm,
+          ),
+          child: Row(
+            children: [
+              Icon(
+                insight.type == 'PET_PREFERENCE_DISCOVERED'
+                    ? Icons.auto_awesome_rounded
+                    : Icons.favorite_outline_rounded,
+                size: 20,
+                color: AppColors.lavenderDark,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      insight.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    const SizedBox(height: AppSpacing.xxs),
+                    Text(
+                      insight.text,
+                      key: const Key('home-latest-insight-text'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, size: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _CarePanel extends StatelessWidget {
@@ -687,9 +814,6 @@ class _CarePanel extends StatelessWidget {
     required this.submittingAction,
     required this.cooldowns,
     required this.onAction,
-    required this.onRecall,
-    required this.recalling,
-    required this.onReturnDue,
   });
   final String petName;
   final PetStateView petState;
@@ -697,293 +821,166 @@ class _CarePanel extends StatelessWidget {
   final String? submittingAction;
   final Map<String, DateTime> cooldowns;
   final ValueChanged<String> onAction;
-  final Future<void> Function() onRecall;
-  final bool recalling;
-  final Future<void> Function() onReturnDue;
 
-  List<String> get actions {
-    final state = care;
-    if (state == null || !state.careAvailable || isOuting) return const [];
-    final available = state.availableActions.toSet();
-    final candidates = const ['FEED', 'TOUCH', 'PLAY', 'KEEP_COMPANY'].where((
-      action,
-    ) {
-      if (isSleeping && action != 'TOUCH' && action != 'KEEP_COMPANY') {
-        return false;
-      }
-      if (cooldowns[action]?.isAfter(DateTime.now()) ?? false) return false;
-      return action == 'TOUCH'
-          ? available.contains('TOUCH_HEAD') ||
-                available.contains('TOUCH_CHEEK')
-          : available.contains(action);
-    }).toList();
-    final recommended = <String>[];
-    for (final value in state.recommendedActions) {
-      final action = value.startsWith('TOUCH_') ? 'TOUCH' : value;
-      if (candidates.contains(action) && !recommended.contains(action)) {
-        recommended.add(action);
-      }
+  static const _actions = [
+    _CareActionSpec('FEED', '喂食', Icons.restaurant_rounded),
+    _CareActionSpec('TOUCH', '摸摸', Icons.back_hand_rounded),
+    _CareActionSpec('PLAY', '陪玩', Icons.sports_baseball_rounded),
+    _CareActionSpec('KEEP_COMPANY', '陪它休息', Icons.bedtime_rounded),
+  ];
+
+  bool _enabled(_CareActionSpec action) {
+    final value = care;
+    if (value == null || !value.careAvailable || submittingAction != null) {
+      return false;
     }
-    return [
-      ...recommended,
-      ...candidates.where((action) => !recommended.contains(action)),
-    ].take(2).toList();
+    if (cooldowns[action.type]?.isAfter(DateTime.now()) ?? false) return false;
+    final available = value.availableActions;
+    return action.type == 'TOUCH'
+        ? available.contains('TOUCH_HEAD') || available.contains('TOUCH_CHEEK')
+        : available.contains(action.type);
   }
 
-  bool get isOuting => switch (petState.status.trim().toUpperCase()) {
-    'OUTING' || 'EXPLORING' || 'NORMAL_OUTING' => true,
-    _ => false,
-  };
-
-  bool get isNormalOuting =>
-      petState.status.trim().toUpperCase() == 'NORMAL_OUTING';
-
-  bool get isSleeping {
-    final status = petState.status.trim().toUpperCase();
-    final action = petState.action.trim().toUpperCase();
-    return status == 'RESTING' ||
-        status == 'SLEEPING' ||
-        action == 'SLEEP' ||
-        action == 'SLEEPING';
+  bool _recommended(_CareActionSpec action) {
+    final recommended = care?.recommendedActions ?? const <String>[];
+    return _enabled(action) &&
+        (action.type == 'TOUCH'
+            ? recommended.any((value) => value.startsWith('TOUCH_'))
+            : recommended.contains(action.type));
   }
 
-  String? get unavailableMessage {
-    if (care == null) return null;
-    if (isSleeping) return '$petName睡得正香，醒来再陪它玩吧。';
-    return switch (care!.unavailableReason?.trim().toUpperCase()) {
-      'JUST_ATE' || 'NOT_HUNGRY' => '$petName刚吃饱啦。',
-      'NEEDS_REST' || 'RESTING' => '$petName现在更想安静待会。',
-      _ => null,
-    };
+  String? get _statusMessage {
+    if (!_isOuting(petState.status)) return null;
+    final expected =
+        care?.expectedReturnWallTime ?? petState.stateExpectedEndAt;
+    if (expected == null) return '它正在外出，回来后就可以继续陪它了。';
+    return '它正在外出，${AppDateFormatter.expectedReturn(expected, now: care?.expectedReturnReferenceTime)}。';
   }
 
   @override
   Widget build(BuildContext context) {
-    if (isOuting) {
-      if (isNormalOuting) {
-        return _NormalOutingCard(
-          expectedReturnAt:
-              petState.stateExpectedEndAt ?? care?.expectedReturnWallTime,
-          recalling: recalling,
-          onRecall: onRecall,
-          onReturnDue: onReturnDue,
-        );
-      }
-      return _StoryOutingCard(
-        expectedReturnAt:
-            petState.stateExpectedEndAt ?? care?.expectedReturnWallTime,
-        onReturnDue: onReturnDue,
-      );
-    }
-    final visibleActions = actions;
-    if (visibleActions.isEmpty) {
-      final message = unavailableMessage;
-      return message == null
-          ? const SizedBox.shrink()
-          : Padding(
-              key: const Key('home-special-state-note'),
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-              child: Text(
-                message,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            );
-    }
-    final primary = visibleActions.first;
-    final secondary = visibleActions.length > 1 ? visibleActions[1] : null;
     return Semantics(
       container: true,
       label: '陪伴$petName的互动',
       child: Column(
         key: const Key('home-care-actions'),
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          PrimaryButton(
-            key: Key('home-care-action-$primary'),
-            label: label(primary, petName),
-            loading: submittingAction == primary,
-            progressKey: Key('home-care-loading-$primary'),
-            onPressed: submittingAction == null
-                ? () => onAction(primary)
-                : null,
+          Text('想陪它做点什么？', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.sm),
+          GridView.count(
+            key: const Key('home-care-grid'),
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisCount: 2,
+            mainAxisSpacing: AppSpacing.xs,
+            crossAxisSpacing: AppSpacing.xs,
+            mainAxisExtent: 52,
+            children: [
+              for (final action in _actions)
+                _CareActionButton(
+                  action: action,
+                  enabled: _enabled(action),
+                  recommended: _recommended(action),
+                  loading: submittingAction == action.type,
+                  onPressed: () => onAction(action.type),
+                ),
+            ],
           ),
-          if (secondary != null) ...[
-            const SizedBox(height: AppSpacing.xxs),
-            Semantics(
-              button: true,
-              label: label(secondary, petName),
-              child: TextButton(
-                key: Key('home-care-action-$secondary'),
-                onPressed: submittingAction == null
-                    ? () => onAction(secondary)
-                    : null,
-                child: Text(label(secondary, petName)),
-              ),
+          if (_statusMessage case final message?) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              message,
+              key: const Key('home-care-status-message'),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
             ),
           ],
         ],
       ),
     );
   }
-
-  static String label(String a, String petName) {
-    if (a == 'TOUCH') return '摸摸$petName';
-    return switch (a) {
-      'FEED' => '给$petName吃点东西',
-      'PLAY' => '陪$petName玩一会',
-      'KEEP_COMPANY' => '陪$petName待一会',
-      _ => a,
-    };
-  }
 }
 
-class _NormalOutingCard extends StatelessWidget {
-  const _NormalOutingCard({
-    required this.expectedReturnAt,
-    required this.recalling,
-    required this.onRecall,
-    required this.onReturnDue,
+class _CareActionSpec {
+  const _CareActionSpec(this.type, this.label, this.icon);
+  final String type;
+  final String label;
+  final IconData icon;
+}
+
+class _CareActionButton extends StatelessWidget {
+  const _CareActionButton({
+    required this.action,
+    required this.enabled,
+    required this.recommended,
+    required this.loading,
+    required this.onPressed,
   });
 
-  final DateTime? expectedReturnAt;
-  final bool recalling;
-  final Future<void> Function() onRecall;
-  final Future<void> Function() onReturnDue;
+  final _CareActionSpec action;
+  final bool enabled;
+  final bool recommended;
+  final bool loading;
+  final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      key: const Key('home-normal-outing-card'),
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    enabled: enabled,
+    label: recommended ? '${action.label}，推荐' : action.label,
+    child: OutlinedButton(
+      key: Key('home-care-action-${action.type}'),
+      onPressed: enabled ? onPressed : null,
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+        backgroundColor: recommended ? AppColors.lilac : AppColors.surface,
+        side: BorderSide(
+          color: recommended ? AppColors.lavender : AppColors.border,
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          _OutingCountdownText(
-            expectedReturnAt: expectedReturnAt,
-            normal: true,
-            textKey: const Key('home-normal-outing-countdown'),
-            onReturnDue: onReturnDue,
+          if (loading)
+            SizedBox.square(
+              key: Key('home-care-loading-${action.type}'),
+              dimension: 16,
+              child: const CircularProgressIndicator(strokeWidth: 2),
+            )
+          else
+            Icon(action.icon, size: 18),
+          const SizedBox(width: AppSpacing.xs),
+          Flexible(
+            child: Text(
+              action.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          PrimaryButton(
-            key: const Key('home-outing-recall-button'),
-            label: '叫它回家',
-            loading: recalling,
-            onPressed: recalling ? null : onRecall,
-          ),
+          if (recommended) ...[
+            const SizedBox(width: AppSpacing.xxs),
+            Container(
+              key: Key('home-care-recommended-${action.type}'),
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+              decoration: BoxDecoration(
+                color: AppColors.lilacStrong,
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+              ),
+              child: Text(
+                '推荐',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: AppColors.lavenderDark,
+                  fontSize: 9,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
-    );
-  }
-}
-
-class _StoryOutingCard extends StatelessWidget {
-  const _StoryOutingCard({
-    required this.expectedReturnAt,
-    required this.onReturnDue,
-  });
-
-  final DateTime? expectedReturnAt;
-  final Future<void> Function() onReturnDue;
-
-  @override
-  Widget build(BuildContext context) => AppCard(
-    key: const Key('home-outing-care-card'),
-    padding: const EdgeInsets.all(AppSpacing.md),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text('故事还在继续', style: Theme.of(context).textTheme.titleMedium),
-            const Spacer(),
-            const Icon(Icons.nightlight_round, size: 18),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        _OutingCountdownText(
-          expectedReturnAt: expectedReturnAt,
-          onReturnDue: onReturnDue,
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        const Text('等它带着新的消息回来。'),
-      ],
     ),
   );
-}
-
-class _OutingCountdownText extends StatefulWidget {
-  const _OutingCountdownText({
-    required this.expectedReturnAt,
-    this.normal = false,
-    this.onReturnDue,
-    this.textKey,
-  });
-
-  final DateTime? expectedReturnAt;
-  final bool normal;
-  final Future<void> Function()? onReturnDue;
-  final Key? textKey;
-
-  @override
-  State<_OutingCountdownText> createState() => _OutingCountdownTextState();
-}
-
-class _OutingCountdownTextState extends State<_OutingCountdownText> {
-  Timer? _ticker;
-  bool _returnRefreshRequested = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
-  }
-
-  @override
-  void didUpdateWidget(covariant _OutingCountdownText oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.expectedReturnAt != widget.expectedReturnAt) {
-      _returnRefreshRequested = false;
-    }
-  }
-
-  void _tick() {
-    if (!mounted) return;
-    if (_remainingSeconds == 0 &&
-        !_returnRefreshRequested &&
-        widget.expectedReturnAt != null) {
-      _returnRefreshRequested = true;
-      final callback = widget.onReturnDue;
-      if (callback != null) unawaited(callback());
-    }
-    setState(() {});
-  }
-
-  int get _remainingSeconds {
-    final expected = widget.expectedReturnAt;
-    if (expected == null) return 0;
-    return expected.difference(DateTime.now()).inSeconds.clamp(0, 9999).toInt();
-  }
-
-  @override
-  void dispose() {
-    _ticker?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final expected = widget.expectedReturnAt;
-    final seconds = _remainingSeconds;
-    final label = expected == null
-        ? '它还没有确定什么时候回来，有计划后会告诉你。'
-        : seconds == 0
-        ? '正在确认它是否回来了…'
-        : widget.normal
-        ? '大约 $seconds 秒后回来'
-        : '${AppDateFormatter.expectedReturn(expected, now: DateTime.now())}（约 $seconds 秒）';
-    return Text(label, key: widget.textKey);
-  }
 }
 
 class _TouchRegionSheet extends StatelessWidget {
@@ -1314,27 +1311,6 @@ class _CareSceneOverlayState extends State<CareSceneOverlay>
   );
 }
 
-class _PrimaryHomeContent extends StatelessWidget {
-  const _PrimaryHomeContent({required this.primary, required this.onTap});
-  final HomePrimaryContent primary;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final card = PrimaryInteractionCard(
-      key: const Key('home-primary-card'),
-      title: primary.title,
-      message: primary.message,
-      needsAttention: primary.needsAttention,
-      actionLabel: primary.actionLabel,
-      onAction: onTap,
-    );
-    return primary.needsAttention
-        ? KeyedSubtree(key: const Key('pending-decision'), child: card)
-        : card;
-  }
-}
-
 class _HomeChatDock extends StatelessWidget {
   const _HomeChatDock({
     required this.petName,
@@ -1344,18 +1320,24 @@ class _HomeChatDock extends StatelessWidget {
     required this.maxMessageCodePoints,
     required this.canSend,
     required this.showQuestions,
+    required this.onQuestionTap,
     required this.onSend,
     this.disabledMessage,
   });
   final String petName;
-  final List<String> questions;
+  final List<QuickQuestionPresentation> questions;
   final bool keyboardOpen;
   final bool sending;
   final int? maxMessageCodePoints;
   final bool canSend;
   final bool showQuestions;
+  final ValueChanged<QuickQuestionPresentation> onQuestionTap;
   final String? disabledMessage;
-  final Future<bool> Function(String text) onSend;
+  final Future<bool> Function(
+    String text, [
+    QuickQuestionPresentation? question,
+  ])
+  onSend;
 
   @override
   Widget build(BuildContext context) {
@@ -1387,10 +1369,10 @@ class _HomeChatDock extends StatelessWidget {
                   separatorBuilder: (_, _) =>
                       const SizedBox(width: AppSpacing.xs),
                   itemBuilder: (context, index) => QuickQuestionChip(
-                    label: questions[index],
+                    label: questions[index].label,
                     onTap: sending || !canSend
                         ? null
-                        : () => onSend(questions[index]),
+                        : () => onQuestionTap(questions[index]),
                   ),
                 ),
               ),
@@ -1404,7 +1386,7 @@ class _HomeChatDock extends StatelessWidget {
               canSend: canSend,
               disabledMessage: disabledMessage,
               alwaysExpanded: true,
-              onSend: onSend,
+              onSend: (text) => onSend(text),
             ),
           ],
         ),

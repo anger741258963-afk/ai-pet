@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.virtualaipet.api.ApiException;
+import com.virtualaipet.conversation.ConversationModels.SpeechAct;
+import com.virtualaipet.conversation.ConversationUnderstandingService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -27,18 +29,23 @@ public class UserEventFollowupService {
     private final ObjectMapper json;
     private final PetMemoryService memoryService;
     private final UserEventFeedbackExtractor extractor;
+    private final ConversationUnderstandingService understanding;
 
     public UserEventFollowupService(JdbcTemplate jdbc, ObjectMapper json, PetMemoryService memoryService,
-                                    UserEventFeedbackExtractor extractor) {
+                                    UserEventFeedbackExtractor extractor,
+                                    ConversationUnderstandingService understanding) {
         this.jdbc = jdbc;
         this.json = json;
         this.memoryService = memoryService;
         this.extractor = extractor;
+        this.understanding = understanding;
     }
 
     @Transactional
     public Optional<FollowupResult> handleFeedback(long petId, long sourceMessageId, String message,
                                                     LocalDateTime now) {
+        SpeechAct speechAct = understanding.speechAct(message);
+        if (speechAct != SpeechAct.STATEMENT && speechAct != SpeechAct.CORRECTION) return Optional.empty();
         for (UpcomingEvent event : activeUpcomingEventsForUpdate(petId)) {
             Optional<UserEventFeedbackExtractor.Feedback> detected = extractor.extract(event.subject(), message, now.toLocalDate());
             if (detected.isEmpty() || !inReasonableWindow(event.eventDate(), now.toLocalDate())) continue;

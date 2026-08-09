@@ -58,11 +58,27 @@ public class ResponseVerifier {
             && value.matches(".*(?:\\d{1,2}[:点时]\\d{0,2}|明天|后天).*")) {
             return VerificationResult.fail("UNKNOWN_TIME_FABRICATED", "具体时间还没有可靠确定，我不想随便猜。");
         }
+        if ("USER".equals(context.groundedFacts().get("conversationSubject"))
+            && "true".equals(context.groundedFacts().get("topicShift"))
+            && contains(value, "我去了森林", "我去树林", "小脚印", "淡蓝光", "蓝色微光")
+            && !contains(context.userMessage(), "森林", "树林", "小脚印", "蓝光", "小翎")) {
+            return VerificationResult.fail("SUBJECT_CONTEXT_CONFLICT", "你回来啦。今天那边还顺利吗？");
+        }
+        if ("USER".equals(context.groundedFacts().get("conversationSubject"))
+            && "true".equals(context.groundedFacts().get("topicShift"))
+            && containsPetExperienceClaim(value)
+            && context.groundedFactIds().stream().noneMatch(id -> id.startsWith("STORY_FACT.") || id.startsWith("PET_EVENT."))) {
+            return VerificationResult.fail("PET_EXPERIENCE_NOT_ALLOWED_FOR_USER_TURN", "我在听你说。今天发生的事，你愿意的话可以慢慢告诉我。");
+        }
         var styleResult = style.validate(context, value);
         if (!styleResult.accepted()) {
             return VerificationResult.fail(styleResult.reasonCode(), "我听见了。先陪你安静待一会。 ".trim());
         }
         return VerificationResult.pass();
+    }
+
+    private boolean containsPetExperienceClaim(String value) {
+        return value.matches("(?s).*(?:我去了|我刚从.+回来|我看见了?|我发现了?|我遇到了?|我在外面).*");
     }
 
     private boolean actionLanguage(String value) {

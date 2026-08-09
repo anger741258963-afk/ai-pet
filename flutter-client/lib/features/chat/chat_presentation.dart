@@ -1,16 +1,19 @@
 import '../../core/formatters/app_date_formatter.dart';
 import '../../models/api_models.dart';
+import '../home/event_presentation.dart';
 import '../home/home_state.dart';
 
 class ChatHeaderPresentation {
   const ChatHeaderPresentation({
     required this.statusLine,
     required this.hasPendingEvent,
+    required this.hasCompletedEventResult,
     this.eventRecordId,
   });
 
   final String statusLine;
   final bool hasPendingEvent;
+  final bool hasCompletedEventResult;
   final int? eventRecordId;
 }
 
@@ -25,35 +28,47 @@ class ChatMessageGroupInfo {
 }
 
 class ChatPresentationResolver {
-  const ChatPresentationResolver();
+  const ChatPresentationResolver({
+    this.eventPresentationResolver = const EventPresentationResolver(),
+  });
+
+  final EventPresentationResolver eventPresentationResolver;
 
   ChatHeaderPresentation header(PetSnapshot? snapshot) {
     if (snapshot == null) {
       return const ChatHeaderPresentation(
         statusLine: '湖边小屋 · 正在休息',
         hasPendingEvent: false,
+        hasCompletedEventResult: false,
       );
     }
+    final event = eventPresentationResolver.resolve(snapshot);
     return ChatHeaderPresentation(
       statusLine: '${snapshot.location} · ${_compactAction(snapshot.source)}',
-      hasPendingEvent: snapshot.currentEvent != null,
-      eventRecordId: snapshot.currentEvent?.eventRecordId,
+      hasPendingEvent: event.needsAdvice,
+      hasCompletedEventResult: event.hasUnreadResult,
+      eventRecordId: event.eventRecordId,
     );
   }
 
   List<String> questions(
     PetSnapshot? snapshot,
     List<ChatMessageView> messages,
+  ) => questionItems(snapshot, messages).map((item) => item.label).toList();
+
+  List<QuickQuestionPresentation> questionItems(
+    PetSnapshot? snapshot,
+    List<ChatMessageView> messages,
   ) {
-    final candidates = _candidates(snapshot);
+    final candidates = _candidateItems(snapshot);
     final askedKeys = messages
         .where((message) => message.isUser)
         .map((message) => _semanticKey(message.content))
         .toSet();
-    final result = <String>[];
+    final result = <QuickQuestionPresentation>[];
     final resultKeys = <String>{};
     for (final candidate in candidates) {
-      final key = _semanticKey(candidate);
+      final key = _semanticKey(candidate.label);
       if (!askedKeys.contains(key) && resultKeys.add(key)) {
         result.add(candidate);
       }
@@ -93,25 +108,55 @@ class ChatPresentationResolver {
     return currentAt.difference(previousAt).abs() > const Duration(minutes: 5);
   }
 
-  List<String> _candidates(PetSnapshot? snapshot) {
-    final pending = snapshot?.currentEvent;
-    if (pending != null) {
-      final target = _eventTarget(pending.content);
-      return ['为什么想去$target？', '你准备什么时候出发？'];
+  List<QuickQuestionPresentation> _candidateItems(PetSnapshot? snapshot) {
+    final event = eventPresentationResolver.resolve(snapshot);
+    QuickQuestionPresentation plain(String label) => QuickQuestionPresentation(
+      label: label,
+      sourceType: 'CHAT_QUICK_QUESTION',
+    );
+    if (event.needsAdvice) {
+      final target = _eventTarget(event.content);
+      return [
+        QuickQuestionPresentation(
+          label: '为什么想去$target？',
+          sourceType: 'EVENT_QUICK_QUESTION',
+          sourceId: event.eventRecordId?.toString(),
+          eventRecordId: event.eventRecordId,
+        ),
+        QuickQuestionPresentation(
+          label: '你准备什么时候出发？',
+          sourceType: 'EVENT_QUICK_QUESTION',
+          sourceId: event.eventRecordId?.toString(),
+          eventRecordId: event.eventRecordId,
+        ),
+      ];
     }
+    if (event.hasUnreadResult) {
+      return [
+        QuickQuestionPresentation(
+          label: '后来怎么样了？',
+          sourceType: 'EVENT_QUICK_QUESTION',
+          sourceId: event.eventRecordId?.toString(),
+          eventRecordId: event.eventRecordId,
+        ),
+        plain('你现在心情怎么样？'),
+      ];
+    }
+    List<QuickQuestionPresentation> plainList(List<String> labels) =>
+        labels.map(plain).toList();
     if (snapshot != null &&
         const {'OUTING', 'EXPLORING'}.contains(snapshot.outingStatus)) {
-      return ['你在${snapshot.location}看到了什么？', '你准备什么时候回来？'];
+      return plainList(['你在${snapshot.location}看到了什么？', '你准备什么时候回来？']);
     }
     if (snapshot != null && snapshot.source.mood < 40) {
-      return ['想让我陪你安静一会儿吗？'];
+      return plainList(['想让我陪你安静一会儿吗？']);
     }
-    return switch (snapshot?.source.action) {
-      'WALK' => const ['散步时有什么小发现？', '走累了吗？'],
-      'OBSERVE' => const ['刚才在看什么？'],
-      'SLEEP' => const ['醒来想做什么？'],
-      _ => const ['今天有没有什么想告诉我的？'],
-    };
+    return plainList(switch (snapshot?.source.action) {
+      'WALK' => ['散步时有什么小发现？', '走累了吗？'],
+      'OBSERVE' => ['刚才在看什么？'],
+      'SLEEP' => ['醒来想做什么？'],
+      _ => ['今天有没有什么想告诉我的？'],
+    });
   }
 
   String _compactAction(PetStateView state) {

@@ -58,10 +58,17 @@ public final class ApiModels {
 
     public record ProactiveMessageView(Long messageId, String type, String content,
                                        Long relatedMemoryId, LocalDateTime createdAt,
-                                       ProactiveNavigationTargetView navigationTarget) {
+                                       ProactiveNavigationTargetView navigationTarget,
+                                       LocalDateTime eventResultReadAt) {
+        public ProactiveMessageView(Long messageId, String type, String content,
+                                    Long relatedMemoryId, LocalDateTime createdAt,
+                                    ProactiveNavigationTargetView navigationTarget) {
+            this(messageId, type, content, relatedMemoryId, createdAt, navigationTarget, null);
+        }
+
         public ProactiveMessageView(Long messageId, String type, String content,
                                     Long relatedMemoryId, LocalDateTime createdAt) {
-            this(messageId, type, content, relatedMemoryId, createdAt, null);
+            this(messageId, type, content, relatedMemoryId, createdAt, null, null);
         }
     }
 
@@ -72,6 +79,8 @@ public final class ApiModels {
 
     public record DisplayStateView(String title, String description, String expectedReturnText) {}
     public record SceneView(String family, String timePeriod, int version) {}
+    public record InsightView(long id, String type, String title, String text,
+                              String targetType, Long targetId, LocalDateTime occurredAt) {}
 
     public record StateView(String petNo, String location, String action, String status,
                             int energy, int mood, LocalDateTime stateStartedAt,
@@ -79,12 +88,13 @@ public final class ApiModels {
                             ProactiveMessageView proactiveMessage,
                             PendingDecisionView pendingDecision,
                             DisplayStateView displayState,
-                            SceneView scene) {
+                            SceneView scene,
+                            InsightView latestInsight) {
         public StateView(String petNo, String location, String action, String status,
                          int energy, int mood, LocalDateTime stateStartedAt,
                          LocalDateTime stateExpectedEndAt, LocalDateTime nextEventTime) {
             this(petNo, location, action, status, energy, mood, stateStartedAt,
-                stateExpectedEndAt, nextEventTime, null, null, null, null);
+                stateExpectedEndAt, nextEventTime, null, null, null, null, null);
         }
 
         public StateView(String petNo, String location, String action, String status,
@@ -92,7 +102,16 @@ public final class ApiModels {
                          LocalDateTime stateExpectedEndAt, LocalDateTime nextEventTime,
                          ProactiveMessageView proactiveMessage) {
             this(petNo, location, action, status, energy, mood, stateStartedAt,
-                stateExpectedEndAt, nextEventTime, proactiveMessage, null, null, null);
+                stateExpectedEndAt, nextEventTime, proactiveMessage, null, null, null, null);
+        }
+
+        public StateView(String petNo, String location, String action, String status,
+                         int energy, int mood, LocalDateTime stateStartedAt,
+                         LocalDateTime stateExpectedEndAt, LocalDateTime nextEventTime,
+                         ProactiveMessageView proactiveMessage, PendingDecisionView pendingDecision,
+                         DisplayStateView displayState, SceneView scene) {
+            this(petNo, location, action, status, energy, mood, stateStartedAt,
+                stateExpectedEndAt, nextEventTime, proactiveMessage, pendingDecision, displayState, scene, null);
         }
     }
 
@@ -113,12 +132,13 @@ public final class ApiModels {
     public record EventView(Long recordId, String eventId, int dayIndex, String title,
                             String description, String status, List<EventOption> options,
                             String userChoice, String petDecision, String resultText,
-                            EventContextView context, boolean actionable) {
+                            EventContextView context, boolean actionable,
+                            LocalDateTime resultReadAt) {
         public EventView(Long recordId, String eventId, int dayIndex, String title,
                          String description, String status, List<EventOption> options,
                          String userChoice, String petDecision, String resultText) {
             this(recordId, eventId, dayIndex, title, description, status, options,
-                userChoice, petDecision, resultText, null, false);
+                userChoice, petDecision, resultText, null, false, null);
         }
     }
 
@@ -212,12 +232,27 @@ public final class ApiModels {
                                List<String> completedEventIds) {}
 
     public record ProfileOverviewView(ProfilePetOverviewView pet, ProfileGrowthOverviewView growth,
-                                      List<ProfileMilestoneView> milestones) {}
+                                      ProfileSharedMemoryPreviewView latestSharedMemory,
+                                      ProfileRelationshipMemoryPreviewView latestRelationshipMemory,
+                                      List<ProfileMilestoneView> milestones,
+                                      List<PetPreferenceView> preferences) {
+        public ProfileOverviewView(ProfilePetOverviewView pet, ProfileGrowthOverviewView growth,
+                                   ProfileSharedMemoryPreviewView latestSharedMemory,
+                                   ProfileRelationshipMemoryPreviewView latestRelationshipMemory,
+                                   List<ProfileMilestoneView> milestones) {
+            this(pet, growth, latestSharedMemory, latestRelationshipMemory, milestones, List.of());
+        }
+    }
+    public record PetPreferenceView(Long id, String level, String text) {}
     public record ProfilePetOverviewView(String petNo, String name, String personalityCode,
                                          String personalityDisplayName, String personalityDescription,
                                          int companionDays, String relationshipStageCode,
                                          String relationshipStageDisplayName, String relationshipStageDescription) {}
-    public record ProfileGrowthOverviewView(Integer sharedMemoryCount, Integer completedExperienceCount) {}
+    public record ProfileGrowthOverviewView(Integer sharedMemoryCount, Integer confirmedMemoryCount,
+                                            Integer completedExperienceCount) {}
+    public record ProfileSharedMemoryPreviewView(long memoryId, String title, String summary, String displaySummary,
+                                                 java.time.OffsetDateTime occurredAt) {}
+    public record ProfileRelationshipMemoryPreviewView(String group, String content) {}
     public record ProfileMilestoneView(String milestoneId, String title, java.time.OffsetDateTime occurredAt,
                                        Long relatedMemoryId, Long relatedEventRecordId) {}
 
@@ -254,7 +289,7 @@ public final class ApiModels {
     public record PetReplyRequest(@NotBlank String message,
                                   @Size(max = 128) String requestId,
                                   @com.fasterxml.jackson.annotation.JsonAlias({"source", "sourceType"})
-                                  @Pattern(regexp = "ONBOARDING_FIRST_CHAT|PROFILE_GENDER_CONFIRM|PROFILE_GENDER_CANCEL|GENERAL_CHAT|EVENT_ADVICE|NOTIFICATION_REPLY|OPEN_TOPIC_REPLY|MEMORY_ACTION|SHARED_MEMORY_REQUEST") String source,
+                                  @Pattern(regexp = "ONBOARDING_FIRST_CHAT|PROFILE_GENDER_CONFIRM|PROFILE_GENDER_CANCEL|GENERAL_CHAT|EVENT_ADVICE|EVENT_QUICK_QUESTION|HOME_QUICK_QUESTION|CHAT_QUICK_QUESTION|NOTIFICATION_REPLY|OPEN_TOPIC_REPLY|MEMORY_ACTION|SHARED_MEMORY_REQUEST") String source,
                                   Long eventRecordId, Long notificationId, Long openTopicId, Long memoryId,
                                   @Size(max = 64) String optionCode) {
         public PetReplyRequest(String message, String requestId) {

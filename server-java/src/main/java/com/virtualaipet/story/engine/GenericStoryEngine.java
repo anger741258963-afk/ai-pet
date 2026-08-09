@@ -282,8 +282,16 @@ public class GenericStoryEngine {
     }
 
     public ReturnMessage latestEventReturn(long petId) {
-        return jdbc.query("SELECT id,content,related_event_record_id FROM pet_chat_message WHERE pet_id=? AND role='PET' AND message_type='PROACTIVE' AND JSON_UNQUOTE(JSON_EXTRACT(structured_metadata_json,'$.source'))='EVENT_RETURN' ORDER BY id DESC LIMIT 1",
-            (rs, n) -> new ReturnMessage(rs.getLong(1), rs.getString(2), rs.getLong(3)), petId).stream().findFirst().orElse(null);
+        return jdbc.query("""
+            SELECT m.id,m.content,m.related_event_record_id,r.result_read_at
+            FROM pet_chat_message m
+            JOIN pet_event_record r ON r.id=m.related_event_record_id
+            WHERE m.pet_id=? AND m.role='PET' AND m.message_type='PROACTIVE'
+              AND JSON_UNQUOTE(JSON_EXTRACT(m.structured_metadata_json,'$.source'))='EVENT_RETURN'
+            ORDER BY m.id DESC LIMIT 1
+            """, (rs, n) -> new ReturnMessage(rs.getLong(1), rs.getString(2), rs.getLong(3),
+                rs.getTimestamp(4) == null ? null : rs.getTimestamp(4).toLocalDateTime()), petId)
+            .stream().findFirst().orElse(null);
     }
 
     public boolean closeReturnedHome(long petId, LocalDateTime now) {
@@ -735,7 +743,8 @@ public class GenericStoryEngine {
     public record StoryInstance(long eventRecordId, String storyCode, String status, String phase,
                                 String engineType, int definitionVersion, String userChoice,
                                 String petDecision, String resultJson) { }
-    public record ReturnMessage(long messageId, String content, long eventRecordId) { }
+    public record ReturnMessage(long messageId, String content, long eventRecordId,
+                                LocalDateTime resultReadAt) { }
     private record State(String status, LocalDateTime expectedEndAt) { }
     private record Owner(long userId, String petName, ZoneId timezone) { }
     private record Relation(int level, String memory) { }

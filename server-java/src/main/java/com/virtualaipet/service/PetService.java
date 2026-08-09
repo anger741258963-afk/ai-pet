@@ -16,7 +16,6 @@ import com.virtualaipet.auth.BearerTokenService;
 import com.virtualaipet.api.ApiException;
 import com.virtualaipet.chat.ChatRole;
 import com.virtualaipet.chat.ChatIntent;
-import com.virtualaipet.chat.ChatIntentDetector;
 import com.virtualaipet.chat.GroundedReplyContext;
 import com.virtualaipet.chat.StoryActionResult;
 import com.virtualaipet.memory.MemoryCandidate;
@@ -64,6 +63,11 @@ import com.virtualaipet.conversation.ReliableActionService;
 import com.virtualaipet.conversation.ConversationModels.ActionResult;
 import com.virtualaipet.conversation.ConversationModels.ActionType;
 import com.virtualaipet.conversation.ConversationModels.RealitySnapshot;
+import com.virtualaipet.conversation.ConversationModels.Understanding;
+import com.virtualaipet.conversation.MemoryWritePolicy;
+import com.virtualaipet.conversation.ChatDecisionBuilder;
+import com.virtualaipet.conversation.ReferenceResolver;
+import com.virtualaipet.conversation.ConversationModels.ChatDecision;
 
 @Service
 public class PetService {
@@ -86,7 +90,6 @@ public class PetService {
     private final BearerTokenService tokens;
     private final StoryExecutionRouter storyRouter;
     private final ChatSafetyService safety;
-    private final ChatIntentDetector chatIntents;
     private final PetReplyOrchestrator replyOrchestrator;
     private final ChatQuotaService chatQuota;
     private final TransactionTemplate transactions;
@@ -96,6 +99,9 @@ public class PetService {
     private final NormalOutingService normalOutings;
     private final FirstWeekRelationshipService firstWeek;
     private final ReliableActionService reliableActions;
+    private final MemoryWritePolicy memoryWritePolicy;
+    private final ChatDecisionBuilder chatDecisions = new ChatDecisionBuilder();
+    private final ReferenceResolver referenceResolver = new ReferenceResolver();
 
     public PetService(JdbcTemplate jdbc, ObjectMapper json, PetContentService content,
                       ChatMemoryExtractor memoryExtractor, PetMemoryService memoryService,
@@ -103,11 +109,11 @@ public class PetService {
                       OpenTopicService openTopics,
                       GeneralAiReplyWorkflow generalAiReplyWorkflow, HardFactReplyService hardFactReplyService, AppClock clock,
                       BearerTokenService tokens, StoryExecutionRouter storyRouter, ChatSafetyService safety,
-                      ChatIntentDetector chatIntents, PetReplyOrchestrator replyOrchestrator,
+                      PetReplyOrchestrator replyOrchestrator,
                       ChatQuotaService chatQuota, PlatformTransactionManager transactionManager,
                       RelationshipCoreService relationshipCore, AnalyticsEventService analytics, PetSceneResolver scenes,
                       NormalOutingService normalOutings, FirstWeekRelationshipService firstWeek,
-                      ReliableActionService reliableActions) {
+                      ReliableActionService reliableActions, MemoryWritePolicy memoryWritePolicy) {
         this.jdbc = jdbc;
         this.json = json;
         this.content = content;
@@ -121,7 +127,6 @@ public class PetService {
         this.tokens = tokens;
         this.storyRouter = storyRouter;
         this.safety = safety;
-        this.chatIntents = chatIntents;
         this.replyOrchestrator = replyOrchestrator;
         this.chatQuota = chatQuota;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -131,6 +136,7 @@ public class PetService {
         this.normalOutings = normalOutings;
         this.firstWeek = firstWeek;
         this.reliableActions = reliableActions;
+        this.memoryWritePolicy = memoryWritePolicy;
     }
 
     @Transactional
@@ -303,7 +309,8 @@ public class PetService {
             ? MemoryRecallResult.none() : createProactiveRecall(pet, now, clock.today(zoneId));
         ProactiveMessageView proactive = eventReturn != null
             ? new ProactiveMessageView(eventReturn.messageId(), "EVENT_RETURN", eventReturn.content(), null, now,
-                new ProactiveNavigationTargetView("HISTORICAL_EVENT", eventReturn.eventRecordId(), null, false))
+                new ProactiveNavigationTargetView("HISTORICAL_EVENT", eventReturn.eventRecordId(), null, false),
+                eventReturn.resultReadAt())
             : openTopicFollowUp.isPresent()
             ? new ProactiveMessageView(null, openTopicFollowUp.get().type(), openTopicFollowUp.get().content(),
                 openTopicFollowUp.get().memoryId(), openTopicFollowUp.get().createdAt(),
@@ -364,6 +371,22 @@ public class PetService {
     /** Fetches a persisted event by its immutable record id, including historical rows. */
     public EventView event(String petNo, long recordId) {
         PetRow pet = requirePetRow(petNo);
+        return eventByRecord(pet.id(), recordId);
+    }
+
+    /** Marks a completed event result as viewed without changing any event outcome facts. */
+    @Transactional
+    public EventView markEventResultRead(String petNo, long recordId) {
+        PetRow pet = requirePetRow(petNo);
+        EventView existing = eventByRecord(pet.id(), recordId);
+        if (!existing.status().equals("COMPLETED")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "事件尚未完成，不能标记为已读");
+        }
+        jdbc.update("""
+            UPDATE pet_event_record
+            SET result_read_at=COALESCE(result_read_at, ?)
+            WHERE id=? AND pet_id=? AND status='COMPLETED'
+            """, clock.now(zoneId(pet)), recordId, pet.id());
         return eventByRecord(pet.id(), recordId);
     }
 
@@ -562,23 +585,27 @@ public class PetService {
         normalOutings.completeIfDue(pet.id(), entryNow);
         advanceOverdueOuting(pet, entryNow);
         pet = requirePetRow(petNo);
-        ChatIntent detectedIntent = chatIntents.detect(request.message());
-        if (detectedIntent == ChatIntent.RECALL_PET || reliableActions.requiresReliableRoute(request.message())) {
+        Understanding semantic = reliableActions.understand(request.message());
+        ChatDecision decision = preflightDecision(request, semantic);
+        ChatIntent detectedIntent = semantic.intent();
+        if (reliableActions.requiresReliableRoute(semantic)) {
             PetReplyRequest recallRequest = request;
-            return transactions.execute(status -> legacyReply(petNo, recallRequest));
+            return transactions.execute(status -> legacyReply(petNo, recallRequest, semantic, decision));
         }
         boolean storyAdviceAction = detectedIntent == ChatIntent.EVENT_ADVICE
-            && storyRouter.isPendingAdvice(pet.id(), request.message());
+            && reliableActions.allowsEventAdvice(reality(pet, entryNow), request.message(),
+                storyRouter.isPendingAdvice(pet.id(), request.message()));
         if (!storyAdviceAction
-            && (hardFactReplyService.isCandidate(request.message()) || routeFor(request.message()) == ChatRoute.GENERAL_COMPANION_CHAT)) {
+            && (hardFactReplyService.isCandidate(request.message()) || routeFor(semantic) == ChatRoute.GENERAL_COMPANION_CHAT)) {
             return generalAiReplyWorkflow.reply(petNo, request);
         }
         PetReplyRequest transactionalRequest = request;
-        return transactions.execute(status -> legacyReply(petNo, transactionalRequest));
+        return transactions.execute(status -> legacyReply(petNo, transactionalRequest, semantic, decision));
     }
 
     /** Keeps legacy story and business reply writes atomic with quota reservation/consumption. */
-    private PetReplyView legacyReply(String petNo, PetReplyRequest request) {
+    private PetReplyView legacyReply(String petNo, PetReplyRequest request, Understanding semantic,
+                                     ChatDecision decision) {
         PetRow pet = requirePetRow(petNo);
         ZoneId zoneId = zoneId(pet);
         LocalDateTime now = clock.now(zoneId);
@@ -602,25 +629,32 @@ public class PetService {
         String messageType = messageType(userMessage, lifeState);
         long sourceMessageId;
         try {
-            sourceMessageId = saveChatMessage(sessionId, pet.id(), requestId, null, ChatRole.USER, userMessage, messageType,
-                null, chatSourceMetadata(request.source()), 0, 0, now);
+            sourceMessageId = saveChatMessage(sessionId, pet.id(), requestId, null, null, ChatRole.USER, userMessage, messageType,
+                null, chatSourceMetadata(request.source(), decision), 0, 0, now);
         } catch (DuplicateKeyException ignored) {
             PetReplyView duplicate = duplicateReply(pet, requestId, businessDate);
             if (duplicate != null) return duplicate;
             throw ignored;
         }
         String quotaRequestId = requestId == null ? "USER:" + sourceMessageId : requestId;
-        if (reliableActions.requiresReliableRoute(userMessage)) {
+        if (reliableActions.requiresReliableRoute(semantic)) {
             chatQuota.reserve(pet.userId(), pet.id(), petNo, businessDate, quotaRequestId);
-            ActionResult action = reliableActions.execute(reality(pet, now), userMessage, sourceMessageId)
+            ActionResult action = reliableActions.execute(reality(pet, now), semantic, sourceMessageId, request.memoryId())
                 .orElseThrow(() -> new IllegalStateException("reliable action route produced no result"));
-            return reliableActionReply(pet, petNo, sessionId, requestId, quotaRequestId,
+            return reliableActionReply(pet, petNo, sessionId, sourceMessageId, requestId, quotaRequestId,
                 businessDate, zoneId, now, action);
         }
-        var topicUpdate = openTopics.handleUserMessage(pet.id(), sourceMessageId, userMessage, now);
+        var topicUpdate = (semantic.intent() == ChatIntent.RECENT_EXPERIENCE
+            || semantic.intent() == ChatIntent.MEMORY_COMMAND)
+            ? openTopics.handleUserMessage(pet.id(), sourceMessageId, userMessage, now)
+            : java.util.Optional.<OpenTopicService.UserReply>empty();
         chatQuota.reserve(pet.userId(), pet.id(), petNo, businessDate, quotaRequestId);
 
-        OutingReply outingReply = handleOutingAdvice(pet, sourceMessageId, userMessage, now);
+        boolean storyAdviceAuthorized = semantic.intent() == ChatIntent.EVENT_ADVICE
+            && reliableActions.allowsEventAdvice(reality(pet, now), userMessage,
+                storyRouter.isPendingAdvice(pet.id(), userMessage));
+        OutingReply outingReply = storyAdviceAuthorized
+            ? handleOutingAdvice(pet, sourceMessageId, userMessage, now) : null;
         if (outingReply != null) {
             pet = requirePetRow(petNo);
             Map<String, String> facts = Map.of(
@@ -632,7 +666,7 @@ public class PetService {
                 List.of("STORY_ACTION." + outingReply.eventRecordId()), action);
             GenerationResult generation = orchestration.generation();
             String safeContent = safeTrusted(pet, requestId, generation.content().petSpeech(), SafetyDirection.OUTPUT);
-            saveChatMessage(sessionId, pet.id(), null, outingReply.eventRecordId(), ChatRole.PET, safeContent,
+            saveChatMessage(sessionId, pet.id(), null, sourceMessageId, outingReply.eventRecordId(), ChatRole.PET, safeContent,
                 "NORMAL", generation.model(), orchestrationMetadata(orchestration, requestId, outingReply.lifeState(),
                     outingReply.suggestedAction(), Map.of("petDecision", outingReply.petDecision())),
                 generation.usage().inputTokens(), generation.usage().outputTokens(), now);
@@ -646,7 +680,7 @@ public class PetService {
 
         if (topicUpdate.isPresent()) {
             String contentValue = safeTrusted(pet, requestId, topicUpdate.get().content(), SafetyDirection.OUTPUT);
-            saveChatMessage(sessionId, pet.id(), null, null, ChatRole.PET, contentValue,
+            saveChatMessage(sessionId, pet.id(), null, sourceMessageId, null, ChatRole.PET, contentValue,
                 "NORMAL", "template", toJson(Map.of("businessSource", "OPEN_TOPIC", "topicStatus", topicUpdate.get().status())),
                 0, 0, now);
             ChatPolicyView policy = chatQuota.consume(pet.userId(), pet.id(), petNo, businessDate, quotaRequestId, zoneId);
@@ -654,7 +688,9 @@ public class PetService {
                 lifeState(pet), "IDLE", policy);
         }
 
-        var eventFollowup = userEventFollowupService.handleFeedback(pet.id(), sourceMessageId, userMessage, now);
+        var eventFollowup = semantic.intent() == ChatIntent.RECENT_EXPERIENCE
+            ? userEventFollowupService.handleFeedback(pet.id(), sourceMessageId, userMessage, now)
+            : java.util.Optional.<UserEventFollowupService.FollowupResult>empty();
         if (eventFollowup.isPresent()) {
             Map<String, String> facts = Map.of("confirmedSummary", eventFollowup.get().reply(),
                 "eventResolved", String.valueOf(eventFollowup.get().resolved()));
@@ -665,7 +701,7 @@ public class PetService {
                 List.of("USER_EVENT.FOLLOWUP"), action);
             GenerationResult generation = orchestration.generation();
             String contentValue = safeTrusted(pet, requestId, generation.content().petSpeech(), SafetyDirection.OUTPUT);
-            saveChatMessage(sessionId, pet.id(), null, null, ChatRole.PET, contentValue,
+            saveChatMessage(sessionId, pet.id(), null, sourceMessageId, null, ChatRole.PET, contentValue,
                 "NORMAL", generation.model(), orchestrationMetadata(orchestration, requestId, lifeState(pet), "IDLE",
                     Map.of("businessSource", "USER_EVENT_FOLLOWUP")), generation.usage().inputTokens(),
                 generation.usage().outputTokens(), now);
@@ -677,13 +713,16 @@ public class PetService {
                 policy.dailyRemaining(), eventFollowup.get().resolved(), lifeState(pet), "IDLE", policy);
         }
 
-        var eventRecall = userEventFollowupService.recall(pet.id(), userMessage);
+        var eventRecall = (semantic.intent() == ChatIntent.RECENT_EXPERIENCE
+            || semantic.intent() == ChatIntent.MEMORY_COMMAND)
+            ? userEventFollowupService.recall(pet.id(), userMessage)
+            : java.util.Optional.<String>empty();
         if (eventRecall.isPresent()) {
             var orchestration = orchestrate(pet, userMessage, ChatIntent.RECENT_EXPERIENCE,
                 Map.of("confirmedSummary", eventRecall.get()), List.of("USER_EVENT.RECALL"), null);
             GenerationResult generation = orchestration.generation();
             String contentValue = safeTrusted(pet, requestId, generation.content().petSpeech(), SafetyDirection.OUTPUT);
-            saveChatMessage(sessionId, pet.id(), null, null, ChatRole.PET, contentValue, "NORMAL", generation.model(),
+            saveChatMessage(sessionId, pet.id(), null, sourceMessageId, null, ChatRole.PET, contentValue, "NORMAL", generation.model(),
                 orchestrationMetadata(orchestration, requestId, lifeState(pet), "IDLE",
                     Map.of("businessSource", "USER_EVENT_RECALL")), generation.usage().inputTokens(),
                 generation.usage().outputTokens(), now);
@@ -695,16 +734,18 @@ public class PetService {
                 policy.dailyRemaining(), false, lifeState(pet), "IDLE", policy);
         }
 
-        var factReply = storyRouter.factReply(pet.id(), userMessage);
+        var factReply = semantic.intent() == ChatIntent.CURRENT_EVENT
+            ? storyRouter.factReply(pet.id(), userMessage)
+            : java.util.Optional.<GenericStoryEngine.FactReply>empty();
         if (factReply.isPresent()) {
-            ChatIntent intent = chatIntents.detect(userMessage);
+            ChatIntent intent = semantic.intent();
             if (intent == ChatIntent.OPEN_COMPANION_CHAT) intent = ChatIntent.CURRENT_EVENT;
             var orchestration = orchestrate(pet, userMessage, intent,
                 Map.of("confirmedSummary", factReply.get().content()),
                 List.of("STORY_FACT." + factReply.get().source()), null);
             GenerationResult generation = orchestration.generation();
             String contentValue = safeTrusted(pet, requestId, generation.content().petSpeech(), SafetyDirection.OUTPUT);
-            saveChatMessage(sessionId, pet.id(), null, factReply.get().eventRecordId(), ChatRole.PET, contentValue,
+            saveChatMessage(sessionId, pet.id(), null, sourceMessageId, factReply.get().eventRecordId(), ChatRole.PET, contentValue,
                 "NORMAL", generation.model(), orchestrationMetadata(orchestration, requestId, lifeState(pet), "IDLE",
                     Map.of("businessSource", factReply.get().source())), generation.usage().inputTokens(),
                 generation.usage().outputTokens(), now);
@@ -716,14 +757,14 @@ public class PetService {
                 policy.dailyRemaining(), false, lifeState(pet), "IDLE", policy);
         }
 
-        ChatRoute route = routeFor(userMessage);
+        ChatRoute route = routeFor(semantic);
         if (route != ChatRoute.GENERAL_COMPANION_CHAT) {
-            ChatIntent intent = chatIntents.detect(userMessage);
+            ChatIntent intent = semantic.intent();
             var orchestration = orchestrate(pet, userMessage, intent,
                 Map.of("route", route.name()), List.of("CHAT_ROUTE." + route.name()), null);
             GenerationResult generation = orchestration.generation();
             String contentValue = safeTrusted(pet, requestId, generation.content().petSpeech(), SafetyDirection.OUTPUT);
-            saveChatMessage(sessionId, pet.id(), null, null, ChatRole.PET, contentValue, "NORMAL", generation.model(),
+            saveChatMessage(sessionId, pet.id(), null, sourceMessageId, null, ChatRole.PET, contentValue, "NORMAL", generation.model(),
                 orchestrationMetadata(orchestration, requestId, lifeState, "IDLE", Map.of("chatRoute", route.name())),
                 generation.usage().inputTokens(), generation.usage().outputTokens(), now);
             recordAiUsage(pet, null, "AI_PET_REPLY", generation);
@@ -734,16 +775,16 @@ public class PetService {
                 policy.dailyRemaining(), false, lifeState, "IDLE", policy);
         }
 
-        var orchestration = orchestrate(pet, userMessage, null, Map.of(), List.of(), null);
+        var orchestration = orchestrate(pet, userMessage, semantic.intent(), Map.of(), List.of(), null);
         GenerationResult generation = orchestration.generation();
         String replyContent = safeTrusted(pet, requestId, generation.content().petSpeech(), SafetyDirection.OUTPUT);
         recordAiUsage(pet, null, "AI_PET_REPLY", generation);
         recordDailyAiUsage(pet, "CHAT", generation, businessDate);
-        saveChatMessage(sessionId, pet.id(), null, null, ChatRole.PET, replyContent, "NORMAL", generation.model(),
+        saveChatMessage(sessionId, pet.id(), null, sourceMessageId, null, ChatRole.PET, replyContent, "NORMAL", generation.model(),
             orchestrationMetadata(orchestration, requestId, lifeState, generation.content().suggestedAction(),
                 Map.of("chatRoute", ChatRoute.GENERAL_COMPANION_CHAT.name())),
             generation.usage().inputTokens(), generation.usage().outputTokens(), now);
-        boolean memoryCreated = persistChatMemories(pet, sourceMessageId, userMessage, now);
+        boolean memoryCreated = persistChatMemories(pet, sourceMessageId, userMessage, now, semantic, request);
         ChatPolicyView policy = chatQuota.consume(pet.userId(), pet.id(), petNo, businessDate,
             quotaRequestId, zoneId);
         return new PetReplyView(replyContent, generation.status(), generation.model(),
@@ -845,14 +886,14 @@ public class PetService {
         } else {
             content = "我已经在湖边小屋了。";
         }
-        saveChatMessage(sessionId, pet.id(), null, null, ChatRole.PET, content, "NORMAL", "template",
+        saveChatMessage(sessionId, pet.id(), null, null, null, ChatRole.PET, content, "NORMAL", "template",
             toJson(Map.of("businessSource", "PET_RECALL", "lifeState", lifeState(pet))), 0, 0, now);
         ChatPolicyView policy = chatQuota.consume(pet.userId(), pet.id(), petNo, businessDate, quotaRequestId, zoneId);
         return new PetReplyView(content, "FALLBACK", "template", policy.dailyRemaining(), false,
             lifeState(pet), "IDLE", policy);
     }
 
-    private PetReplyView reliableActionReply(PetRow pet, String petNo, long sessionId, String requestId,
+    private PetReplyView reliableActionReply(PetRow pet, String petNo, long sessionId, long sourceMessageId, String requestId,
                                              String quotaRequestId, LocalDate businessDate, ZoneId zoneId,
                                              LocalDateTime now, ActionResult action) {
         PetRow current = requirePetRow(petNo);
@@ -866,7 +907,7 @@ public class PetService {
         metadata.put("executeBeforeClaim", true);
         metadata.put("lifeState", lifeState(current));
         metadata.put("suggestedAction", action.actionType() == ActionType.NORMAL_OUTING_START && action.success() ? "WALK" : "IDLE");
-        saveChatMessage(sessionId, current.id(), null, null, ChatRole.PET, contentValue, "NORMAL", "rule",
+        saveChatMessage(sessionId, current.id(), null, sourceMessageId, null, ChatRole.PET, contentValue, "NORMAL", "rule",
             toJson(metadata), 0, 0, now);
         ChatPolicyView policy = chatQuota.consume(current.userId(), current.id(), petNo, businessDate, quotaRequestId, zoneId);
         boolean memoryCreated = action.success() && action.actionType() == ActionType.MEMORY_CREATE;
@@ -884,12 +925,17 @@ public class PetService {
             && !PREPARING_OUTING.equals(pet.status());
         return new RealitySnapshot(pet.id(), pet.petNo(), pet.name(), pet.species(), pet.personalityJson(),
             pet.location(), pet.action(), pet.mood(), sleeping, outingType, pet.expectedEndAt(),
-            event == null ? null : event.title(), pet.status(), careAvailable, relationshipStage(pet.id()),
+            event == null ? null : event.title(), eventPhaseOrPetStatus(pet.id(), pet.status()), careAvailable, relationshipStage(pet.id()),
             now, zoneId(pet), Map.of("location", com.virtualaipet.conversation.ConversationModels.Freshness.REALTIME,
                 "behavior", com.virtualaipet.conversation.ConversationModels.Freshness.REALTIME,
                 "mood", com.virtualaipet.conversation.ConversationModels.Freshness.REALTIME,
                 "activeEvent", com.virtualaipet.conversation.ConversationModels.Freshness.RECENT,
                 "relationshipStage", com.virtualaipet.conversation.ConversationModels.Freshness.STABLE));
+    }
+
+    private String eventPhaseOrPetStatus(long petId, String petStatus) {
+        return jdbc.query("SELECT status FROM pet_event_record WHERE pet_id=? AND status IN ('PENDING','WAITING_USER_CHOICE','EXECUTING') ORDER BY id DESC LIMIT 1",
+            (rs, rowNum) -> rs.getString(1), petId).stream().findFirst().orElse(petStatus);
     }
 
     private OutingReply handleOutingAdvice(PetRow pet, long sourceMessageId, String userMessage, LocalDateTime now) {
@@ -907,9 +953,40 @@ public class PetService {
         return requestId.trim();
     }
 
-    private String chatSourceMetadata(String source) {
-        if (source == null || source.isBlank()) return null;
-        return toJson(Map.of("source", source, "messageKind", "USER_INPUT"));
+    private String chatSourceMetadata(String source, ChatDecision decision) {
+        Map<String, Object> value = new LinkedHashMap<>();
+        if (source != null && !source.isBlank()) value.put("source", source);
+        value.put("messageKind", "USER_INPUT");
+        value.put("chatDecision", decision);
+        return toJson(value);
+    }
+
+    private ChatDecision preflightDecision(PetReplyRequest request, Understanding semantic) {
+        ReferenceResolver.ExplicitSourceContext explicit = request.eventRecordId() == null ? null
+            : new ReferenceResolver.ExplicitSourceContext(ReferenceResolver.SourceType.EVENT,
+                request.eventRecordId().toString(),
+                com.virtualaipet.conversation.ConversationModels.ConversationSubject.EVENT_NPC);
+        var reference = referenceResolver.resolve(new ReferenceResolver.ReferenceRequest(
+            request.message(), null, explicit, List.of()));
+        String hardFactType = switch (semantic.intent()) {
+            case CURRENT_MOOD -> "MOOD";
+            case CURRENT_LOCATION -> "LOCATION";
+            case CURRENT_ACTIVITY -> "BEHAVIOR";
+            case RETURN_TIMING -> "RETURN_TIME";
+            default -> "NONE";
+        };
+        String route = reference.clarificationNeeded() ? "REFERENCE_CLARIFICATION"
+            : request.eventRecordId() != null ? "EVENT_FACT"
+            : !"NONE".equals(hardFactType) ? "CURRENT_REALITY"
+            : routeFor(semantic) == ChatRoute.WORLD_FACT_QUERY ? "EVENT_FACT"
+            : routeFor(semantic).name();
+        Map<String, String> source = explicit == null ? Map.of()
+            : Map.of("type", explicit.sourceType().name(), "id", explicit.sourceId());
+        return chatDecisions.build(0, semantic, reference, source, route,
+            request.eventRecordId(), request.openTopicId(), request.memoryId() == null
+                ? List.of() : List.of(request.memoryId()), List.of(), List.of(),
+            reliableActions.requiresReliableRoute(semantic) ? "DETERMINISTIC" : "PROVIDER",
+            hardFactType);
     }
 
     private PetReplyView duplicateReply(PetRow pet, String requestId, LocalDate businessDate) {
@@ -919,9 +996,9 @@ public class PetService {
             FROM pet_chat_message u
             JOIN pet_chat_message p ON p.pet_id = u.pet_id
              AND p.role = 'PET'
-             AND p.id > u.id
+             AND p.reply_to_message_id = u.id
             WHERE u.pet_id = ? AND u.request_id = ? AND u.role = 'USER'
-            ORDER BY p.id ASC LIMIT 1
+            LIMIT 1
             """, (rs, rowNum) -> {
             String metadata = rs.getString("structured_metadata_json");
             String lifeState = lifeState(pet);
@@ -964,31 +1041,33 @@ public class PetService {
         return queryLong("SELECT id FROM pet_chat_session WHERE session_no = ?", sessionNo);
     }
 
-    private long saveChatMessage(Long sessionId, long petId, String requestId, Long relatedEventRecordId,
+    private long saveChatMessage(Long sessionId, long petId, String requestId, Long replyToMessageId, Long relatedEventRecordId,
                                  ChatRole role, String contentValue, String messageType, String modelName, String metadataJson,
                                  long inputTokens, long outputTokens, LocalDateTime createdAt) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             PreparedStatement statement = connection.prepareStatement("""
                 INSERT INTO pet_chat_message
-                    (session_id, pet_id, request_id, related_event_record_id, role, content, message_type, structured_metadata_json,
+                    (session_id, pet_id, request_id, reply_to_message_id, related_event_record_id, role, content, message_type, structured_metadata_json,
                      model_name, input_tokens, output_tokens, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE CAST(? AS JSON) END, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE CAST(? AS JSON) END, ?, ?, ?, ?)
                 """, Statement.RETURN_GENERATED_KEYS);
             statement.setLong(1, sessionId);
             statement.setLong(2, petId);
             statement.setString(3, requestId);
-            if (relatedEventRecordId == null) statement.setNull(4, java.sql.Types.BIGINT);
-            else statement.setLong(4, relatedEventRecordId);
-            statement.setString(5, role.name());
-            statement.setString(6, contentValue);
-            statement.setString(7, messageType);
-            statement.setString(8, metadataJson);
+            if (replyToMessageId == null) statement.setNull(4, java.sql.Types.BIGINT);
+            else statement.setLong(4, replyToMessageId);
+            if (relatedEventRecordId == null) statement.setNull(5, java.sql.Types.BIGINT);
+            else statement.setLong(5, relatedEventRecordId);
+            statement.setString(6, role.name());
+            statement.setString(7, contentValue);
+            statement.setString(8, messageType);
             statement.setString(9, metadataJson);
-            statement.setString(10, modelName);
-            statement.setLong(11, inputTokens);
-            statement.setLong(12, outputTokens);
-            statement.setTimestamp(13, Timestamp.valueOf(createdAt));
+            statement.setString(10, metadataJson);
+            statement.setString(11, modelName);
+            statement.setLong(12, inputTokens);
+            statement.setLong(13, outputTokens);
+            statement.setTimestamp(14, Timestamp.valueOf(createdAt));
             return statement;
         }, keyHolder);
         jdbc.update("UPDATE pet_chat_session SET message_count = message_count + 1 WHERE id = ?", sessionId);
@@ -1006,7 +1085,11 @@ public class PetService {
             .reversed();
     }
 
-    private boolean persistChatMemories(PetRow pet, long sourceMessageId, String userMessage, LocalDateTime now) {
+    private boolean persistChatMemories(PetRow pet, long sourceMessageId, String userMessage,
+                                        LocalDateTime now, Understanding semantic,
+                                        PetReplyRequest request) {
+        var decision = memoryWritePolicy.plan(userMessage, semantic, request.source(), request.memoryId());
+        if (!decision.shouldPersist() || "SENSITIVE".equals(decision.sensitivity())) return false;
         boolean created = false;
         for (MemoryCandidate candidate : memoryExtractor.extract(userMessage, zoneId(pet), now, sourceMessageId)) {
             var result = memoryService.upsertMemoryCandidate(pet.id(), candidate);
@@ -1023,7 +1106,7 @@ public class PetService {
         List<String> groundedFactIds,
         StoryActionResult actionResult
     ) {
-        ChatIntent intent = forcedIntent == null ? chatIntents.detect(userMessage) : forcedIntent;
+        ChatIntent intent = java.util.Objects.requireNonNull(forcedIntent, "selected chat intent");
         DisplayStateView display = storyRouter.displayState(pet.id());
         String currentEvent = display == null ? "暂无待处理事件" : display.title();
         List<String> immutable = new ArrayList<>();
@@ -1073,19 +1156,14 @@ public class PetService {
         return "NORMAL";
     }
 
-    private ChatRoute routeFor(String message) {
-        String value = message == null ? "" : message;
-        if (value.contains("去了哪里") || value.contains("发现了什么") || value.contains("狐狸")
-            || value.contains("拿到了什么") || value.contains("受伤")) return ChatRoute.WORLD_FACT_QUERY;
-        if (value.contains("offer") || value.contains("面试结果") || value.contains("面试通过") || value.contains("面试没过")
-            || value.contains("面试结束") || value.contains("面试完") || value.contains("感觉还不错")) {
-            return ChatRoute.USER_EVENT_FEEDBACK;
-        }
-        if (value.contains("别去树林") || value.contains("今天先别去") || value.contains("别走太远")
-            || value.contains("可以去") || value.contains("随你决定") || value.contains("你决定")
-            || value.contains("早点回来")) return ChatRoute.OUTING_ADVICE;
-        if (value.contains("还记得") || value.contains("你记得")) return ChatRoute.MEMORY_QUERY;
-        return ChatRoute.GENERAL_COMPANION_CHAT;
+    private ChatRoute routeFor(Understanding semantic) {
+        return switch (semantic.intent()) {
+            case CURRENT_EVENT -> ChatRoute.WORLD_FACT_QUERY;
+            case RECENT_EXPERIENCE -> ChatRoute.USER_EVENT_FEEDBACK;
+            case EVENT_ADVICE -> ChatRoute.OUTING_ADVICE;
+            case MEMORY_COMMAND -> ChatRoute.MEMORY_QUERY;
+            default -> ChatRoute.GENERAL_COMPANION_CHAT;
+        };
     }
 
     private String fallbackReply(PetRow pet, String lifeState) {
@@ -1154,7 +1232,7 @@ public class PetService {
             metadata.put("subject", memory.subject());
             metadata.put("bizDate", businessDate.toString());
             try {
-                long messageId = saveChatMessage(openChatSession(pet.id()), pet.id(), requestId, null, ChatRole.PET,
+                long messageId = saveChatMessage(openChatSession(pet.id()), pet.id(), requestId, null, null, ChatRole.PET,
                     contentValue, "PROACTIVE", "template", toJson(metadata), 0, 0, now);
                 memoryService.markRecalled(memory.id(), now);
                 return new MemoryRecallResult(messageId, memory.id(), contentValue, now);
@@ -1186,7 +1264,7 @@ public class PetService {
     private EventView eventByDay(long petId, int day) {
         return jdbc.query("""
             SELECT r.id, r.pet_id, r.event_id, r.status, r.user_choice, r.pet_decision,
-                   r.structured_result_json, r.ai_content_json, d.day_index, d.definition_json
+                   r.structured_result_json, r.ai_content_json, r.result_read_at, d.day_index, d.definition_json
             FROM pet_event_record r JOIN event_definition d ON d.id = r.event_definition_id
             WHERE r.pet_id = ? AND d.day_index = ? ORDER BY r.id DESC LIMIT 1
             """, this::mapEventView, petId, day).stream().findFirst()
@@ -1200,7 +1278,7 @@ public class PetService {
     private EventView eventByRecord(Long petId, long recordId) {
         return jdbc.query("""
             SELECT r.id, r.pet_id, r.event_id, r.status, r.user_choice, r.pet_decision,
-                   r.structured_result_json, r.ai_content_json, d.day_index, d.definition_json
+                   r.structured_result_json, r.ai_content_json, r.result_read_at, d.day_index, d.definition_json
             FROM pet_event_record r JOIN event_definition d ON d.id = r.event_definition_id
             WHERE r.id = ? AND (? IS NULL OR r.pet_id = ?)
             """, this::mapEventView, recordId, petId, petId).stream().findFirst()
@@ -1262,9 +1340,11 @@ public class PetService {
             // A Generic instance with no declared executable option is intentionally read-only.
             actionable = actionable && !options.isEmpty();
         }
+        Timestamp resultReadAt = rs.getTimestamp("result_read_at");
         return new EventView(recordId, rs.getString("event_id"), rs.getInt("day_index"),
             definition.title(), definition.description(), status, options,
-            userChoice, petDecision, resultText, context, actionable);
+            userChoice, petDecision, resultText, context, actionable,
+            resultReadAt == null ? null : resultReadAt.toLocalDateTime());
     }
 
     private String optionText(List<EventOption> options, String optionId) {

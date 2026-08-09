@@ -38,6 +38,21 @@ class HardFactReplyServiceTest {
     }
 
     @Test
+    void currentMoodAndSleepWordingsProduceTypedDeterministicFacts() {
+        for (String question : List.of("你现在心情怎么样？", "你心情好吗？", "现在开心吗？", "你现在感觉怎么样？")) {
+            var result = service.ground(context, question, 20L, context.now()).orElseThrow();
+            assertThat(result.intent()).isEqualTo(com.virtualaipet.chat.ChatIntent.CURRENT_MOOD);
+            assertThat(result.facts()).containsEntry("hardFactType", "MOOD");
+            assertThat(result.factIds()).contains("PET_STATE.MOOD");
+            assertThat(result.fallback()).doesNotContain("小翎");
+        }
+        var sleep = service.ground(context, "你睡了吗？", 21L, context.now()).orElseThrow();
+        assertThat(sleep.intent()).isEqualTo(com.virtualaipet.chat.ChatIntent.CURRENT_ACTIVITY);
+        assertThat(sleep.facts()).containsEntry("hardFactType", "SLEEP");
+        assertThat(sleep.factIds()).contains("PET_STATE.SLEEP");
+    }
+
+    @Test
     void currentPositionAndCurrentBehaviorAlwaysResolveToStructuredFacts() {
         var position = service.ground(context, "你当前的位置在哪里？", 10L, context.now()).orElseThrow();
         var behavior = service.ground(context, "你当前行为是什么？", 11L, context.now()).orElseThrow();
