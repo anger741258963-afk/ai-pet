@@ -36,7 +36,7 @@ is idempotent; changing published content under the same version is rejected.
 `phaseConfig` must contain a terminal `COMPLETED` phase. Advice codes, result
 codes, message business keys and diary business keys are stable API-independent
 identifiers. Client-visible text belongs in message/display/diary templates;
-engine metadata is never rendered by Unity.
+engine metadata is never rendered by Flutter.
 
 ## Custom Handler Contract
 

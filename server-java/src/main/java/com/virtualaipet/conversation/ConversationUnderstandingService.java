@@ -48,7 +48,7 @@ public class ConversationUnderstandingService {
                                                 boolean pendingEventMatcherAccepted) {
         Understanding base = understand(raw, recentConversation);
         String text = normalize(raw).replaceAll("[。！？!?]", "");
-        boolean ellipticalReply = text.matches("(?:可以去|去看看|别去|不要去|留下吧|今天先别去|小心点)");
+        boolean ellipticalReply = text.matches("(?:可以去|去看看|别去|不要去|别过去|不要过去|留下吧|今天先别去|小心点)");
         if (!pendingEventMatcherAccepted || !ellipticalReply
             || base.subject() != ConversationSubject.UNKNOWN
             || base.actionTarget() != ActionTarget.UNKNOWN
@@ -248,7 +248,8 @@ public class ConversationUnderstandingService {
         }
         if (contains(text, "确认设置", "就这样设置", "确认")) return SpeechAct.CONFIRMATION;
         if (contains(text, "能帮我", "可以帮我", "能不能", "可不可以", "你能回来", "你回来好不好", "你可以去", "那你别去", "你留下吧", "你去看看")) return SpeechAct.REQUEST;
-        if (contains(text, "不想聊", "别再问", "不要再问", "别问了", "不要", "别去")) return SpeechAct.REJECTION;
+        if (contains(text, "别去", "不要去", "别过去", "不要过去", "别走太远", "不要走太远")) return SpeechAct.COMMAND;
+        if (contains(text, "不想聊", "别再问", "不要再问", "别问了", "不要", "别去", "别过去")) return SpeechAct.REJECTION;
         if (text.endsWith("吗") || text.endsWith("？") || text.endsWith("?")
             || contains(text, "你是谁", "你叫什么")
             || contains(text, "什么时候", "是不是", "有没有", "回来没有", "回家没有", "还没", "能否")) return SpeechAct.QUESTION;
@@ -262,13 +263,17 @@ public class ConversationUnderstandingService {
         boolean pronounTarget = contains(text, "它", "他", "她", "这个", "那个");
         if (pronounTarget && subject == ConversationSubject.UNKNOWN) return ActionTarget.UNKNOWN;
         if (pronounTarget && subject == ConversationSubject.EVENT_NPC) return ActionTarget.EVENT_NPC;
+        if (subject != ConversationSubject.USER && isMutatingSpeech(speechAct)
+            && intents.detect(text) == ChatIntent.EVENT_ADVICE) {
+            return ActionTarget.ACTIVE_EVENT;
+        }
         if (isMutatingSpeech(speechAct)
             && contains(text, "你能回来", "叫回来", "回来吧", "回来陪我", "回家吧", "快回来", "别逛了", "出去玩", "出去转转", "出门玩", "去外面看看")) {
             return ActionTarget.PET;
         }
         if (subject == ConversationSubject.USER) return ActionTarget.USER;
         if (contains(text, "你", "小灰", "宠物", "回来吧", "回家吧", "快回来", "别逛了", "出去玩", "喂", "摸摸")) {
-            return contains(text, "可以去", "别去", "别走太远", "留下吧", "去看看")
+            return contains(text, "可以去", "别去", "不要去", "别过去", "不要过去", "别走太远", "留下吧", "去看看")
                 ? ActionTarget.ACTIVE_EVENT : ActionTarget.PET;
         }
         if (contains(text, "小翎", "小鸟", "狐狸")) return ActionTarget.EVENT_NPC;

@@ -42,13 +42,7 @@ class RelationshipHero extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          const ClipOval(
-            child: PetAnimatedView(
-              size: 84,
-              showFrame: false,
-              tapEnabled: false,
-            ),
-          ),
+          const PetAvatar(size: 84),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(

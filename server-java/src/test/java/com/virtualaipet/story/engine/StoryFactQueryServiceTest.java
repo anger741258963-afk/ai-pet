@@ -18,5 +18,6 @@ class StoryFactQueryServiceTest {
         assertTrue(StoryFactQueryService.d01Question("你今天去了哪里？"));
         assertTrue(StoryFactQueryService.d01Question("你在树林看到蓝光了吗？"));
         assertTrue(StoryFactQueryService.d01Question("为什么想去树林附近？"));
+        assertTrue(StoryFactQueryService.d01Question("那道蓝色微光安全吗？"));
     }
 }

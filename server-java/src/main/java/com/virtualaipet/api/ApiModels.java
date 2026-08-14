@@ -75,12 +75,19 @@ public final class ApiModels {
     public record QuickReplyView(String code, String text) {}
 
     public record PendingDecisionView(Long eventRecordId, String eventId, String type, String content,
-                                      LocalDateTime deadlineAt, List<QuickReplyView> quickReplies) {}
+                                      LocalDateTime deadlineAt, List<QuickReplyView> quickReplies,
+                                      List<String> consumedQuestionKeys) {
+        public PendingDecisionView(Long eventRecordId, String eventId, String type, String content,
+                                   LocalDateTime deadlineAt, List<QuickReplyView> quickReplies) {
+            this(eventRecordId, eventId, type, content, deadlineAt, quickReplies, List.of());
+        }
+    }
 
     public record DisplayStateView(String title, String description, String expectedReturnText) {}
     public record SceneView(String family, String timePeriod, int version) {}
-    public record InsightView(long id, String type, String title, String text,
-                              String targetType, Long targetId, LocalDateTime occurredAt) {}
+    public record InsightView(long id, String insightType, String sourceType, Long sourceId,
+                              String title, String text, String targetType, Long targetId,
+                              LocalDateTime occurredAt) {}
 
     public record StateView(String petNo, String location, String action, String status,
                             int energy, int mood, LocalDateTime stateStartedAt,
@@ -372,10 +379,18 @@ public final class ApiModels {
 
     public record ChatMessageView(Long messageId, String requestId, String role, String content,
                                   String messageType, OffsetDateTime createdAt,
-                                  ProactiveNavigationTargetView navigationTarget) {
+                                  ProactiveNavigationTargetView navigationTarget,
+                                  String insightType, String sourceType, Long sourceId) {
         public ChatMessageView(Long messageId, String requestId, String role, String content,
                                String messageType, OffsetDateTime createdAt) {
-            this(messageId, requestId, role, content, messageType, createdAt, null);
+            this(messageId, requestId, role, content, messageType, createdAt, null, null, null, null);
+        }
+
+        public ChatMessageView(Long messageId, String requestId, String role, String content,
+                               String messageType, OffsetDateTime createdAt,
+                               ProactiveNavigationTargetView navigationTarget) {
+            this(messageId, requestId, role, content, messageType, createdAt,
+                navigationTarget, null, null, null);
         }
     }
 

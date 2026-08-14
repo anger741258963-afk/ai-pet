@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/pet_type.dart';
 import '../../pet/animation/pet_animation_controller.dart';
+import '../../pet/animation/dog/dog_visible_bounds.dart';
+import '../../pet/animation/cat/cat_visible_bounds.dart';
 import '../../pet/config/pet_visual_config_resolver.dart';
 import '../../pet/view/pet_animated_view.dart';
 
@@ -121,6 +123,9 @@ class _PetTypeCard extends StatelessWidget {
                     config: PetVisualConfigResolver.fromType(type),
                     controller: controller,
                     size: previewSize,
+                    visualScale: type == PetType.dog
+                        ? DogVisibleBounds.adoptionScale
+                        : CatVisibleBounds.adoptionScale,
                     showFrame: false,
                     onTap: onTap,
                   ),

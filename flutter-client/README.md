@@ -75,5 +75,5 @@ Android Release 不再使用 debug 签名。复制 `android/key.properties.examp
 P0_RELEASE_API_BASE_URL=https://api.example.com/api ../tools/p0-release-closeout.sh
 ```
 
-接口对照、架构、Unity 迁移差异和实测结果见 `docs/`。
-在 iPhone 15 Pro Max（iOS 26）真机运行请直接查看 [`../docs/IOS_DEVICE_RUN.md`](../docs/IOS_DEVICE_RUN.md)。
+接口对照、架构和当前实测结果见 [`../docs/README.md`](../docs/README.md)。
+iOS/Android 的当前构建与签名门禁见 [`../docs/P0_RELEASE_CLOSEOUT.md`](../docs/P0_RELEASE_CLOSEOUT.md)。

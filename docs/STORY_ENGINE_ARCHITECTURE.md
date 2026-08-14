@@ -4,6 +4,8 @@
 
 世界事实由数据库、受控规则和已发布的剧情定义决定。AI Provider 不参与触发、分支、结果、关系值、事实问答或副作用决策。
 
+当前处于 Feature Freeze：D01-D04 只允许缺陷、一致性和发布 QA 修复，不新增剧情或改变既有历史事实。
+
 ## Storage Mapping
 
 `story_definition` 保存版本化定义。`story_code + version` 是唯一键，`PUBLISHED` 定义仅用于创建新实例。事件实例的 `structured_result_json` 保存：

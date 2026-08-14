@@ -172,4 +172,23 @@ void main() {
     expect(find.byKey(const Key('care-feedback-company-glow')), findsNothing);
     expect(find.byKey(const Key('care-feedback-rest-icon')), findsOneWidget);
   });
+
+  testWidgets('explicit REFUSED never renders positive care visuals', (
+    tester,
+  ) async {
+    final touch = CareVisualFeedback.fromResult(
+      _result(action: 'TOUCH_HEAD', reaction: 'REFUSED', stage: 'FRESH'),
+    );
+    expect(touch.accepted, isFalse);
+    expect(touch.isRefusal, isTrue);
+    await _pumpFeedback(tester, touch);
+    expect(find.byKey(const Key('care-feedback-heart-primary')), findsNothing);
+    expect(find.byKey(const Key('care-feedback-rest-icon')), findsOneWidget);
+
+    final company = CareVisualFeedback.fromResult(
+      _result(action: 'KEEP_COMPANY', reaction: 'REFUSED', stage: 'FRESH'),
+    );
+    await _pumpFeedback(tester, company);
+    expect(find.byKey(const Key('care-feedback-company-glow')), findsNothing);
+  });
 }

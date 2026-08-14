@@ -107,7 +107,7 @@ void main() {
     expect(state.proactiveMessage?.content, '我回来了。');
     expect(state.pendingDecision?.quickReplies.single.text, '小心一点');
     expect(state.pendingDecision?.eventId, 'D01_FOREST_BLUE_LIGHT');
-    expect(state.statusLine, '在薄雾树林考虑要不要外出');
+    expect(state.statusLine, '薄雾树林 · 认真观察');
     expect(state.scene?.family, 'MIST_FOREST');
     expect(state.scene?.timePeriod, 'SUNSET');
     expect(state.scene?.version, 1);
@@ -124,7 +124,9 @@ void main() {
       'petNo': 'PET_1',
       'latestInsight': {
         'id': 19,
-        'type': 'PET_PREFERENCE_DISCOVERED',
+        'insightType': 'PET_PREFERENCE',
+        'sourceType': 'PET_SELF_PREFERENCE',
+        'sourceId': 73,
         'title': '关于栗子的新发现',
         'text': '它好像越来越喜欢和你一起玩了。',
         'targetType': 'PET_PREFERENCES',
@@ -133,6 +135,9 @@ void main() {
     });
 
     expect(state.latestInsight?.id, 19);
+    expect(state.latestInsight?.type, 'PET_PREFERENCE');
+    expect(state.latestInsight?.sourceType, 'PET_SELF_PREFERENCE');
+    expect(state.latestInsight?.sourceId, 73);
     expect(state.latestInsight?.targetType, 'PET_PREFERENCES');
     expect(state.latestInsight?.text, '它好像越来越喜欢和你一起玩了。');
   });

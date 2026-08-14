@@ -36,6 +36,19 @@ class ApiErrorHandlerTest {
         assertThat(response.getBody()).containsEntry("retryable", true);
     }
 
+    @Test
+    void burstRateLimitIsRetryableButDailyQuotaIsNot() {
+        var burst = handler.handleApi(
+            new ApiException(HttpStatus.TOO_MANY_REQUESTS, "CHAT_RATE_LIMITED", "发送太快"),
+            request());
+        var daily = handler.handleApi(
+            new ApiException(HttpStatus.TOO_MANY_REQUESTS, "CHAT_DAILY_LIMIT_REACHED", "今日额度已用完"),
+            request());
+
+        assertThat(burst.getBody()).containsEntry("retryable", true);
+        assertThat(daily.getBody()).containsEntry("retryable", false);
+    }
+
     private MockHttpServletRequest request() {
         var request = new MockHttpServletRequest("POST", "/api/pets/PET_001/replies");
         request.setRemoteAddr("127.0.0.1");

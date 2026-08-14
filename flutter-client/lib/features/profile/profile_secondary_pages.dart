@@ -177,13 +177,7 @@ class _EditPetPageState extends State<EditPetPage> {
         key: const Key('edit-pet-page'),
         padding: const EdgeInsets.all(AppSpacing.page),
         children: [
-          const Center(
-            child: PetAnimatedView(
-              size: 124,
-              showFrame: false,
-              tapEnabled: false,
-            ),
-          ),
+          const Center(child: PetAvatar(size: 124)),
           const SizedBox(height: AppSpacing.sm),
           Text(
             pet.pet?.name ?? originalName,

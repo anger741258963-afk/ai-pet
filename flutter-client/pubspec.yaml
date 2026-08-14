@@ -67,8 +67,50 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/pets/dog/
-    - assets/pets/cat/
+    - assets/pets/dog_v2/reference_full_character.png
+    - assets/pets/dog_v2/expression_neutral.png
+    - assets/pets/dog_v2/expression_happy.png
+    - assets/pets/dog_v2/expression_sad.png
+    - assets/pets/dog_v2/expression_worried.png
+    - assets/pets/dog_v2/expression_sleepy.png
+    - assets/pets/dog_v2/expression_curious.png
+    - assets/pets/dog_v2/expression_excited.png
+    - assets/pets/dog_v2/expression_open.png
+    - assets/pets/dog_v2/layers_v2/reference_full_character_1024.png
+    - assets/pets/dog_v2/layers_v2/layout_manifest.json
+    - assets/pets/dog_v2/layers_v2/eyelid_left.png
+    - assets/pets/dog_v2/layers_v2/eyelid_right.png
+    - assets/pets/dog_v2/layers_v2/mouth_open.png
+    - assets/pets/dog_v2/layers_v2/head_state_neutral.png
+    - assets/pets/dog_v2/layers_v2/head_state_happy.png
+    - assets/pets/dog_v2/layers_v2/head_state_worried.png
+    - assets/pets/dog_v2/layers_v2/head_state_sleepy.png
+    - assets/pets/dog_v2/layers_v2/head_state_sad.png
+    - assets/pets/dog_v2/layers_v2/head_state_curious.png
+    - assets/pets/dog_v2/layers_v2/head_state_excited.png
+    - assets/pets/dog_v2/layers_v2/head_state_open.png
+    - assets/pets/cat_v2/reference_full_character.png
+    - assets/pets/cat_v2/expression_neutral.png
+    - assets/pets/cat_v2/expression_happy.png
+    - assets/pets/cat_v2/expression_sad.png
+    - assets/pets/cat_v2/expression_worried.png
+    - assets/pets/cat_v2/expression_sleepy.png
+    - assets/pets/cat_v2/expression_curious.png
+    - assets/pets/cat_v2/expression_excited.png
+    - assets/pets/cat_v2/expression_open.png
+    - assets/pets/cat_v2/layers_v2/reference_full_character_1024.png
+    - assets/pets/cat_v2/layers_v2/layout_manifest.json
+    - assets/pets/cat_v2/layers_v2/eyelid_left.png
+    - assets/pets/cat_v2/layers_v2/eyelid_right.png
+    - assets/pets/cat_v2/layers_v2/mouth_open.png
+    - assets/pets/cat_v2/layers_v2/head_state_neutral.png
+    - assets/pets/cat_v2/layers_v2/head_state_happy.png
+    - assets/pets/cat_v2/layers_v2/head_state_worried.png
+    - assets/pets/cat_v2/layers_v2/head_state_sleepy.png
+    - assets/pets/cat_v2/layers_v2/head_state_sad.png
+    - assets/pets/cat_v2/layers_v2/head_state_curious.png
+    - assets/pets/cat_v2/layers_v2/head_state_excited.png
+    - assets/pets/cat_v2/layers_v2/head_state_open.png
     - assets/backgrounds/scenes/
 
   # To add assets to your application, add an assets section, like this:

@@ -1,0 +1,72 @@
+{
+  "version": 2,
+  "runtimeAuthority": "Flutter CatMotionProfile / CatAnimationSequence",
+  "note": "Guidance only. Do not drive runtime directly from this JSON.",
+  "states": {
+    "neutral": {
+      "head": "neutral",
+      "motion": "catIdle",
+      "blink": "slow-natural"
+    },
+    "happy": {
+      "head": "happy",
+      "motion": "contentLean",
+      "tail": "tip-sway"
+    },
+    "excited": {
+      "head": "excited",
+      "motion": "short-light-bounce"
+    },
+    "worried": {
+      "head": "worried",
+      "motion": "small-head-lower",
+      "ears": "subtle-back"
+    },
+    "sad": {
+      "head": "sad",
+      "motion": "very-still"
+    },
+    "curious": {
+      "head": "curious",
+      "motion": "head-tilt",
+      "gaze": "optional"
+    },
+    "sleepy": {
+      "head": "sleepy",
+      "motion": "slow-breath",
+      "blink": "long"
+    },
+    "walking": {
+      "head": "curious",
+      "motion": "light-step-suggestion"
+    },
+    "playing": {
+      "head": "excited",
+      "motion": "short-play-reaction"
+    },
+    "eating": {
+      "head": "neutral",
+      "motion": "small-head-nod"
+    },
+    "headTouch": {
+      "head": "happy",
+      "motion": "chin-up+slow-blink"
+    },
+    "cheekTouch": {
+      "head": "happy",
+      "motion": "cheek-lean+slow-blink"
+    },
+    "keepCompany": {
+      "head": "sleepy",
+      "motion": "settle+slow-blink"
+    },
+    "talking": {
+      "overlay": "mouth_open",
+      "cadence": "irregular"
+    },
+    "blink": {
+      "overlay": "eyelids",
+      "catSpecial": "slow blink is high-value"
+    }
+  }
+}

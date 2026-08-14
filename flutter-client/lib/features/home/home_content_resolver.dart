@@ -72,7 +72,6 @@ class HomePetStatusResolver {
     final status = snapshot.outingStatus.trim().toUpperCase();
     final action = snapshot.source.action.trim().toUpperCase();
     return switch (status) {
-      'PREPARING_OUTING' => '有点想出去走走，先听听你的意见。',
       'NORMAL_OUTING' => '我出去转一小圈，很快就回来。',
       'OUTING' || 'EXPLORING' => '我还在外面慢慢看看，回来再告诉你。',
       'HOME_IDLE_AFTER_EVENT' => '回来啦。现在想在你身边歇一会。',
@@ -127,9 +126,10 @@ class HomeContentResolver {
     final mode = _mode(snapshot, event);
     final eventCopy = _eventCopy(snapshot, event);
     final priority = _priority(snapshot, event, eventCopy, mode: mode);
+    final effectiveTimePeriod = _effectiveTimePeriod(snapshot);
     return HomeViewModel(
       mode: mode,
-      greeting: _greeting(now.hour),
+      greeting: _greeting(effectiveTimePeriod),
       headline: '${snapshot.petName}的此刻',
       petSpeech: _speech(
         snapshot,
@@ -139,7 +139,7 @@ class HomeContentResolver {
         now: now,
         care: care,
       ),
-      environmentSummary: _environmentSummary(snapshot, now),
+      environmentSummary: _environmentSummary(snapshot, effectiveTimePeriod),
       priority: priority,
     );
   }
@@ -331,34 +331,37 @@ class HomeContentResolver {
     );
   }
 
-  String _environmentSummary(PetSnapshot snapshot, DateTime now) {
+  String _environmentSummary(PetSnapshot snapshot, String effectiveTimePeriod) {
     final status = snapshot.outingStatus.trim().toUpperCase();
     final action = snapshot.source.action.trim().toUpperCase();
     final activity = switch (status) {
       'NORMAL_OUTING' => '散步中',
       'OUTING' || 'EXPLORING' => '故事外出中',
-      'PREPARING_OUTING' => '等你回应',
-      'RESTING' || 'SLEEPING' => '休息中',
-      _ when action == 'SLEEP' => '休息中',
-      _ => _timePeriod(snapshot.source.scene?.timePeriod, now.hour),
+      'PREPARING_OUTING' || 'RESTING' || 'SLEEPING' => '正在休息',
+      _ when action == 'SLEEP' => '正在休息',
+      _ => _timePeriod(effectiveTimePeriod),
     };
     return '${snapshot.location} · $activity';
   }
 
-  String _timePeriod(String? raw, int hour) => switch (raw?.toUpperCase()) {
+  String _timePeriod(String raw) => switch (raw) {
     'MORNING' => '清晨',
     'DAY' => '白天',
     'SUNSET' => '黄昏',
     'NIGHT' => '夜晚',
-    _ =>
-      hour < 6
-          ? '深夜'
-          : hour < 12
-          ? '上午'
-          : hour < 18
-          ? '白天'
-          : '夜晚',
+    _ => '白天',
   };
+
+  String _effectiveTimePeriod(PetSnapshot snapshot) {
+    final scene = snapshot.source.scene;
+    if (scene?.version != 1) return 'DAY';
+    return switch (scene?.timePeriod.trim().toUpperCase()) {
+      'MORNING' => 'MORNING',
+      'SUNSET' => 'SUNSET',
+      'NIGHT' => 'NIGHT',
+      _ => 'DAY',
+    };
+  }
 
   List<QuickQuestionPresentation> _questionItems(
     PetSnapshot snapshot,
@@ -372,14 +375,21 @@ class HomeContentResolver {
     );
     if (mode == HomeExperienceMode.eventWaitingForUser ||
         mode == HomeExperienceMode.eventCompletedUnread) {
+      final label = mode == HomeExperienceMode.eventWaitingForUser
+          ? eventCopy.adviceQuestion
+          : eventCopy.followUpQuestion;
+      final semanticKey = eventQuestionSemanticKey(label);
+      if (snapshot.currentEvent?.consumedQuestionKeys.contains(semanticKey) ==
+          true) {
+        return const [];
+      }
       return [
         QuickQuestionPresentation(
-          label: mode == HomeExperienceMode.eventWaitingForUser
-              ? eventCopy.adviceQuestion
-              : eventCopy.followUpQuestion,
+          label: label,
           sourceType: 'EVENT_QUICK_QUESTION',
           sourceId: event.eventRecordId?.toString(),
           eventRecordId: event.eventRecordId,
+          semanticKey: semanticKey,
         ),
       ];
     }
@@ -464,12 +474,12 @@ class HomeContentResolver {
         type.endsWith('_COMPLETED');
   }
 
-  String _greeting(int hour) {
-    if (hour < 6) return '夜深了，慢慢来';
-    if (hour < 12) return '早上好，今天也见到你了';
-    if (hour < 18) return '下午好，回来看看我吧';
-    return '晚上好，今天过得怎么样？';
-  }
+  String _greeting(String effectiveTimePeriod) => switch (effectiveTimePeriod) {
+    'MORNING' => '早上好，今天也见到你了',
+    'SUNSET' => '傍晚好，回来看看我吧',
+    'NIGHT' => '晚上好，今天过得怎么样？',
+    _ => '下午好，回来看看我吧',
+  };
 }
 
 class _EventTeaserCopy {

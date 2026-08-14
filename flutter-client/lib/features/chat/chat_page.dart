@@ -255,6 +255,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       ProactiveNavigationAction.sharedMemory =>
         '/memories/${resolution.targetId}',
       ProactiveNavigationAction.interaction => '/interaction',
+      ProactiveNavigationAction.petPreferences => '/profile/pet/preferences',
+      ProactiveNavigationAction.relationshipGrowth => '/growth',
       _ => null,
     };
     if (route == null) {
@@ -584,9 +586,57 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         },
       );
     }
+    final content = message.isInsight
+        ? Column(
+            key: ValueKey('insight-${message.stableKey}'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              bubble,
+              Padding(
+                padding: const EdgeInsets.only(left: 48, top: AppSpacing.xxs),
+                child: InkWell(
+                  key: ValueKey('insight-metadata-${message.stableKey}'),
+                  onTap:
+                      ProactiveMessageNavigationResolver.resolve(
+                        message.navigationTarget,
+                      ).canNavigate
+                      ? () => _openProactiveMessage(message)
+                      : null,
+                  borderRadius: BorderRadius.circular(AppRadii.small),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xs,
+                      vertical: AppSpacing.xxs,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.favorite_outline_rounded,
+                          size: 14,
+                          color: AppColors.lavenderDark,
+                        ),
+                        const SizedBox(width: AppSpacing.xxs),
+                        Flexible(
+                          child: Text(
+                            message.insightLabel!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: AppColors.secondaryText),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          )
+        : bubble;
     return KeyedSubtree(
       key: ValueKey('${message.role.name}-${message.stableKey}'),
-      child: bubble,
+      child: content,
     );
   }
 }

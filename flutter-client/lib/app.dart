@@ -22,6 +22,8 @@ import 'features/events/event_state.dart';
 import 'features/events/today_event_page.dart';
 import 'features/timeline/timeline_growth_detail_page.dart';
 import 'features/home/home_page.dart';
+import 'features/home/dog_animation_showcase_page.dart';
+import 'features/home/cat_animation_showcase_page.dart';
 import 'features/home/home_state.dart';
 import 'features/home/scene_preview_page.dart';
 import 'features/home/pet_state.dart';
@@ -39,6 +41,7 @@ import 'services/app_services.dart';
 import 'pet/animation/pet_animation_controller.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+const _debugInitialRoute = String.fromEnvironment('DEBUG_INITIAL_ROUTE');
 
 class VirtualPetApp extends StatefulWidget {
   const VirtualPetApp({super.key, required this.services});
@@ -52,14 +55,21 @@ class _VirtualPetAppState extends State<VirtualPetApp>
     with WidgetsBindingObserver {
   late final GoRouter router = GoRouter(
     navigatorKey: _rootNavigatorKey,
-    initialLocation: '/splash',
+    initialLocation: kDebugMode && _debugInitialRoute.isNotEmpty
+        ? _debugInitialRoute
+        : '/splash',
     refreshListenable: Listenable.merge([
       widget.services.auth,
       widget.services.bootstrap,
       widget.services.onboarding,
     ]),
     redirect: (context, state) {
-      if (kDebugMode && state.uri.path == '/dev/scene-preview') return null;
+      if (kDebugMode &&
+          (state.uri.path == '/dev/scene-preview' ||
+              state.uri.path == '/dev/dog-animation' ||
+              state.uri.path == '/dev/cat-animation')) {
+        return null;
+      }
       final query = state.uri.queryParameters;
       return appRouteRedirect(
         path: state.uri.path,
@@ -238,6 +248,18 @@ class _VirtualPetAppState extends State<VirtualPetApp>
           path: '/dev/scene-preview',
           builder: (_, state) =>
               ScenePreviewPage.fromQuery(state.uri.queryParameters),
+        ),
+      if (kDebugMode)
+        GoRoute(
+          path: '/dev/dog-animation',
+          builder: (_, state) =>
+              DogAnimationShowcasePage.fromQuery(state.uri.queryParameters),
+        ),
+      if (kDebugMode)
+        GoRoute(
+          path: '/dev/cat-animation',
+          builder: (_, state) =>
+              CatAnimationShowcasePage.fromQuery(state.uri.queryParameters),
         ),
       GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
     ],

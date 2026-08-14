@@ -65,10 +65,11 @@ class ChatPresentationResolver {
         .where((message) => message.isUser)
         .map((message) => _semanticKey(message.content))
         .toSet();
+    askedKeys.addAll(snapshot?.currentEvent?.consumedQuestionKeys ?? const []);
     final result = <QuickQuestionPresentation>[];
     final resultKeys = <String>{};
     for (final candidate in candidates) {
-      final key = _semanticKey(candidate.label);
+      final key = candidate.semanticKey ?? _semanticKey(candidate.label);
       if (!askedKeys.contains(key) && resultKeys.add(key)) {
         result.add(candidate);
       }
@@ -122,12 +123,14 @@ class ChatPresentationResolver {
           sourceType: 'EVENT_QUICK_QUESTION',
           sourceId: event.eventRecordId?.toString(),
           eventRecordId: event.eventRecordId,
+          semanticKey: 'EVENT_REASON',
         ),
         QuickQuestionPresentation(
           label: '你准备什么时候出发？',
           sourceType: 'EVENT_QUICK_QUESTION',
           sourceId: event.eventRecordId?.toString(),
           eventRecordId: event.eventRecordId,
+          semanticKey: 'EVENT_DEPARTURE_TIME',
         ),
       ];
     }
@@ -144,6 +147,10 @@ class ChatPresentationResolver {
     }
     List<QuickQuestionPresentation> plainList(List<String> labels) =>
         labels.map(plain).toList();
+    if (snapshot?.source.latestInsight != null ||
+        snapshot?.source.proactiveMessage != null) {
+      return plainList(['你现在心情怎么样？']);
+    }
     if (snapshot != null &&
         const {'OUTING', 'EXPLORING'}.contains(snapshot.outingStatus)) {
       return plainList(['你在${snapshot.location}看到了什么？', '你准备什么时候回来？']);
@@ -189,7 +196,9 @@ class ChatPresentationResolver {
   }
 
   String _semanticKey(String raw) {
-    final value = raw.toLowerCase().replaceAll(RegExp(r'[\s，。！？、,.!?]'), '');
+    final eventKey = eventQuestionSemanticKey(raw);
+    if (eventKey.startsWith('EVENT_')) return eventKey;
+    final value = eventKey;
     if (value.contains('哪里') || value.contains('在哪') || value.contains('位置')) {
       return 'LOCATION';
     }

@@ -46,12 +46,20 @@ class CareAvailabilityResolverTest {
     }
 
     @Test
-    void preparingEventIsUnavailableWithoutPretendingItIsAnOutingReturn() {
-        var result = CareAvailabilityResolver.resolve("PREPARING_OUTING", NOW.plusHours(1), NOW, SHANGHAI);
+    void onlyExplicitEventLockDisablesCareWithoutPretendingItIsAnOutingReturn() {
+        var result = CareAvailabilityResolver.resolve("EVENT_LOCKED", NOW.plusHours(1), NOW, SHANGHAI);
 
         assertThat(result.unavailableReason()).isEqualTo("EVENT_LOCKED");
         assertThat(result.expectedReturnAt()).isNull();
         assertThat(result.returnTimeStatus()).isEqualTo("NOT_APPLICABLE");
+    }
+
+    @Test
+    void legacyPreparingAndRealRestingStatesRemainAvailable() {
+        assertThat(CareAvailabilityResolver.resolve("PREPARING_OUTING", NOW.plusHours(1), NOW, SHANGHAI)
+            .careAvailable()).isTrue();
+        assertThat(CareAvailabilityResolver.resolve("RESTING", NOW.plusHours(1), NOW, SHANGHAI)
+            .careAvailable()).isTrue();
     }
 
     @Test

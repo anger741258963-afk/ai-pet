@@ -65,6 +65,26 @@ void main() {
     expect(after, closeTo(before, 1));
   });
 
+  testWidgets('legacy interaction route keeps full prompt without overflow', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final services = await authenticatedServices(FakePetGateway());
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pumpAndSettle();
+
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/interaction');
+    await tester.pumpAndSettle();
+
+    expect(find.text('轻轻摸摸它的头顶或脸颊，看看它会有什么反应。'), findsOneWidget);
+    expect(find.text('摸摸头顶'), findsOneWidget);
+    expect(find.text('轻碰脸颊'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('event detail renders confirmed relationship and facts', (
     tester,
   ) async {

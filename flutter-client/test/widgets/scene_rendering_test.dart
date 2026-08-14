@@ -38,6 +38,13 @@ void main() {
       expect(pet.width / stage.width, greaterThanOrEqualTo(.5));
       expect(stageRect.overlaps(pet), isTrue);
       expect(pet.contains(bubble.center), isFalse);
+      final dogFace = Rect.fromLTRB(
+        pet.left + pet.width * .28,
+        pet.top + pet.height * .17,
+        pet.left + pet.width * .67,
+        pet.top + pet.height * .55,
+      );
+      expect(bubble.overlaps(dogFace), isFalse);
       expect(find.byKey(const Key('home-environment-summary')), findsOneWidget);
       expect(find.byKey(const Key('home-action-tag')), findsNothing);
       final petContainer = tester.widget<Container>(

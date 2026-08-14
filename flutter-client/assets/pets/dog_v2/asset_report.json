@@ -1,0 +1,268 @@
+{
+  "asset_atlas.png": {
+    "size": [
+      1254,
+      1254
+    ],
+    "hasTransparency": true
+  },
+  "bandana.png": {
+    "size": [
+      170,
+      140
+    ],
+    "hasTransparency": true
+  },
+  "body.png": {
+    "size": [
+      160,
+      175
+    ],
+    "hasTransparency": true
+  },
+  "ear_left.png": {
+    "size": [
+      80,
+      130
+    ],
+    "hasTransparency": true
+  },
+  "ear_right.png": {
+    "size": [
+      105,
+      115
+    ],
+    "hasTransparency": true
+  },
+  "expression_curious.png": {
+    "size": [
+      154,
+      200
+    ],
+    "hasTransparency": true
+  },
+  "expression_excited.png": {
+    "size": [
+      160,
+      200
+    ],
+    "hasTransparency": true
+  },
+  "expression_happy.png": {
+    "size": [
+      155,
+      200
+    ],
+    "hasTransparency": true
+  },
+  "expression_neutral.png": {
+    "size": [
+      155,
+      200
+    ],
+    "hasTransparency": true
+  },
+  "expression_open.png": {
+    "size": [
+      155,
+      200
+    ],
+    "hasTransparency": true
+  },
+  "expression_sad.png": {
+    "size": [
+      155,
+      200
+    ],
+    "hasTransparency": true
+  },
+  "expression_sheet.png": {
+    "size": [
+      1254,
+      205
+    ],
+    "hasTransparency": true
+  },
+  "expression_sleepy.png": {
+    "size": [
+      165,
+      200
+    ],
+    "hasTransparency": true
+  },
+  "expression_worried.png": {
+    "size": [
+      155,
+      200
+    ],
+    "hasTransparency": true
+  },
+  "eye_left.png": {
+    "size": [
+      70,
+      75
+    ],
+    "hasTransparency": true
+  },
+  "eye_right.png": {
+    "size": [
+      70,
+      75
+    ],
+    "hasTransparency": true
+  },
+  "eyebrow_left.png": {
+    "size": [
+      85,
+      45
+    ],
+    "hasTransparency": true
+  },
+  "eyebrow_right.png": {
+    "size": [
+      80,
+      45
+    ],
+    "hasTransparency": true
+  },
+  "eyelid_left.png": {
+    "size": [
+      80,
+      75
+    ],
+    "hasTransparency": true
+  },
+  "eyelid_right.png": {
+    "size": [
+      80,
+      75
+    ],
+    "hasTransparency": true
+  },
+  "head.png": {
+    "size": [
+      165,
+      160
+    ],
+    "hasTransparency": true
+  },
+  "mouth_happy.png": {
+    "size": [
+      120,
+      70
+    ],
+    "hasTransparency": true
+  },
+  "mouth_neutral.png": {
+    "size": [
+      110,
+      70
+    ],
+    "hasTransparency": true
+  },
+  "mouth_open.png": {
+    "size": [
+      120,
+      70
+    ],
+    "hasTransparency": true
+  },
+  "mouth_sad.png": {
+    "size": [
+      120,
+      70
+    ],
+    "hasTransparency": true
+  },
+  "paw_back_left.png": {
+    "size": [
+      70,
+      95
+    ],
+    "hasTransparency": true
+  },
+  "paw_back_right.png": {
+    "size": [
+      65,
+      95
+    ],
+    "hasTransparency": true
+  },
+  "paw_front_left.png": {
+    "size": [
+      70,
+      80
+    ],
+    "hasTransparency": true
+  },
+  "paw_front_right.png": {
+    "size": [
+      65,
+      80
+    ],
+    "hasTransparency": true
+  },
+  "pose_sheet.png": {
+    "size": [
+      1030,
+      314
+    ],
+    "hasTransparency": true
+  },
+  "pupil_left.png": {
+    "size": [
+      58,
+      75
+    ],
+    "hasTransparency": true
+  },
+  "pupil_right.png": {
+    "size": [
+      60,
+      75
+    ],
+    "hasTransparency": true
+  },
+  "reference_3q.png": {
+    "size": [
+      230,
+      325
+    ],
+    "hasTransparency": true
+  },
+  "reference_back.png": {
+    "size": [
+      235,
+      325
+    ],
+    "hasTransparency": true
+  },
+  "reference_front.png": {
+    "size": [
+      230,
+      325
+    ],
+    "hasTransparency": true
+  },
+  "reference_full_character.png": {
+    "size": [
+      240,
+      325
+    ],
+    "hasTransparency": true
+  },
+  "reference_side.png": {
+    "size": [
+      240,
+      325
+    ],
+    "hasTransparency": true
+  },
+  "tail.png": {
+    "size": [
+      115,
+      165
+    ],
+    "hasTransparency": true
+  }
+}

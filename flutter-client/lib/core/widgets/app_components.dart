@@ -3,9 +3,15 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../models/api_models.dart';
+import '../../models/pet_type.dart';
+import '../../pet/animation/dog/dog_visible_bounds.dart';
+import '../../pet/animation/cat/cat_visible_bounds.dart';
 import '../../pet/animation/pet_animation_state.dart';
 import '../../pet/config/pet_visual_config.dart';
 import '../../pet/view/pet_animated_view.dart';
+import '../../pet/view/pet_avatar_view.dart';
+import '../../pet/visual/dog_visual_state.dart';
+import '../../pet/visual/cat_visual_state.dart';
 import '../formatters/app_date_formatter.dart';
 import '../theme/app_theme.dart';
 
@@ -429,6 +435,8 @@ class PetHeroCard extends StatelessWidget {
     this.backgroundAlignment = Alignment.center,
     this.petAnchor = const Alignment(-0.48, -0.08),
     this.petWidthFactor = .34,
+    this.dogVisibleHeightFactor = .54,
+    this.catVisibleHeightFactor = .54,
     this.speechBubbleAnchor = const Alignment(0.97, -0.56),
     this.statusAnchor = Alignment.bottomCenter,
     this.petVisualScale = 1,
@@ -437,7 +445,14 @@ class PetHeroCard extends StatelessWidget {
     this.petFeedbackOffset = Offset.zero,
     this.sceneOverlay,
     this.visualStateOverride,
+    this.dogVisualState,
+    this.dogReactionIntensity = DogReactionIntensity.fresh,
+    this.dogAmbientTone = DogAmbientTone.day,
+    this.catVisualState,
+    this.catReactionIntensity = CatReactionIntensity.fresh,
+    this.catAmbientTone = CatAmbientTone.day,
     this.petConfig,
+    this.petType,
     this.hidePet = false,
     this.petTapEnabled = true,
   });
@@ -450,6 +465,8 @@ class PetHeroCard extends StatelessWidget {
   final Alignment backgroundAlignment;
   final Alignment petAnchor;
   final double petWidthFactor;
+  final double dogVisibleHeightFactor;
+  final double catVisibleHeightFactor;
   final Alignment speechBubbleAnchor;
   final Alignment statusAnchor;
   final double petVisualScale;
@@ -460,7 +477,14 @@ class PetHeroCard extends StatelessWidget {
   final Offset petFeedbackOffset;
   final Widget? sceneOverlay;
   final PetVisualState? visualStateOverride;
+  final DogVisualState? dogVisualState;
+  final DogReactionIntensity dogReactionIntensity;
+  final DogAmbientTone dogAmbientTone;
+  final CatVisualState? catVisualState;
+  final CatReactionIntensity catReactionIntensity;
+  final CatAmbientTone catAmbientTone;
   final PetVisualConfig? petConfig;
+  final PetType? petType;
   final bool hidePet;
   final bool petTapEnabled;
 
@@ -490,7 +514,17 @@ class PetHeroCard extends StatelessWidget {
         .clamp(1, 1536)
         .toInt();
     final speechMaxWidth = (width * .38).clamp(118.0, 165.0).toDouble();
-    final petSize = (width * petWidthFactor).clamp(
+    final resolvedPetType = petConfig?.petType ?? petType ?? PetType.dog;
+    final stageHeight = width * 2 / 3;
+    final requestedPetExtent = switch (resolvedPetType) {
+      PetType.dog => DogVisibleBounds.canvasExtentForVisibleHeight(
+        stageHeight * dogVisibleHeightFactor,
+      ),
+      PetType.cat => CatVisibleBounds.canvasExtentForVisibleHeight(
+        stageHeight * catVisibleHeightFactor,
+      ),
+    };
+    final petSize = requestedPetExtent.clamp(
       112.0,
       AppSizes.homePetVisualExpanded,
     );
@@ -532,6 +566,13 @@ class PetHeroCard extends StatelessWidget {
               visualScale: petVisualScale * petFeedbackScale,
               visualOffset: petVisualOffset + petFeedbackOffset,
               visualStateOverride: visualStateOverride,
+              dogVisualState: dogVisualState,
+              dogReactionIntensity: dogReactionIntensity,
+              dogAmbientTone: dogAmbientTone,
+              catVisualState: catVisualState,
+              catReactionIntensity: catReactionIntensity,
+              catAmbientTone: catAmbientTone,
+              showContactShadow: true,
               config: petConfig,
               tapEnabled: petTapEnabled,
               onTap: petTapEnabled ? onPetTap : null,
@@ -982,17 +1023,22 @@ class SectionHeader extends StatelessWidget {
 }
 
 class PetAvatar extends StatelessWidget {
-  const PetAvatar({super.key, this.size = 46});
+  const PetAvatar({
+    super.key,
+    this.size = 46,
+    this.dogVisualState = DogVisualState.neutral,
+    this.borderRadius,
+  });
 
   final double size;
+  final DogVisualState dogVisualState;
+  final double? borderRadius;
 
   @override
-  Widget build(BuildContext context) => ClipOval(
-    child: PetAnimatedView(
-      size: size,
-      borderRadius: AppRadii.pill,
-      showFrame: false,
-    ),
+  Widget build(BuildContext context) => PetAvatarView(
+    size: size,
+    dogVisualState: dogVisualState,
+    borderRadius: borderRadius,
   );
 }
 
@@ -1025,11 +1071,7 @@ class DiaryCard extends StatelessWidget {
             color: AppColors.lilac,
             borderRadius: BorderRadius.circular(AppRadii.medium),
           ),
-          child: const PetAnimatedView(
-            size: 72,
-            borderRadius: AppRadii.medium,
-            showFrame: false,
-          ),
+          child: const PetAvatar(size: 72, borderRadius: AppRadii.medium),
         ),
         const SizedBox(width: AppSpacing.md),
         Expanded(

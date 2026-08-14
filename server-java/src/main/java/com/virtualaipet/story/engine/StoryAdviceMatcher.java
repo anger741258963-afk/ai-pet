@@ -29,7 +29,7 @@ public class StoryAdviceMatcher {
 
     private Optional<String> fallback(String storyCode, String text) {
         if ("D01_FOREST_BLUE_LIGHT".equals(storyCode)) {
-            if (contains(text, "不要去", "别去", "今天先别")) return Optional.of("STAY_HOME");
+            if (contains(text, "不要去", "别去", "别过去", "不要过去", "今天先别")) return Optional.of("STAY_HOME");
             if (contains(text, "别走太远", "不要走太远", "小心", "早点回来")) return Optional.of("BE_CAREFUL");
             if (contains(text, "可以去", "去看看", "好奇")) return Optional.of("ENCOURAGE");
             if (contains(text, "自己决定", "随你", "你决定")) return Optional.of("FOLLOW_YOUR_JUDGMENT");

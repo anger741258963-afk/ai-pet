@@ -78,8 +78,16 @@ public class StoryFactQueryService {
 
     private static GenericStoryEngine.FactReply d01(JdbcTemplate jdbc, StoryRow event, String text) {
         if (!"COMPLETED".equals(event.phase())) {
-            if ("AWAITING_OUTING_ADVICE".equals(event.phase()) && contains(text, "为什么", "原因")) {
-                return fact(event, "我注意到薄雾树林方向有一点忽明忽暗的蓝光，想去附近看看它是什么。不过我还没有出发，也不知道蓝光真正来自哪里。", "D01_FACT");
+            if ("AWAITING_OUTING_ADVICE".equals(event.phase())) {
+                if (contains(text, "安全吗", "安不安全", "是否安全", "危险")) {
+                    return fact(event, "现在还不能确定那道蓝色微光是否安全。我只知道它在薄雾树林方向忽明忽暗，来源仍然未知。", "D01_FACT");
+                }
+                if (contains(text, "什么时候出发", "何时出发", "几点出发", "什么时候去", "几点走")) {
+                    return fact(event, "我还没有出发，什么时候出发也还没有确定。", "D01_FACT");
+                }
+                if (contains(text, "为什么", "原因")) {
+                    return fact(event, "我注意到薄雾树林方向有一点忽明忽暗的蓝光，想去附近看看它是什么。不过我还没有出发，也不知道蓝光真正来自哪里。", "D01_FACT");
+                }
             }
             if (contains(text, "去哪", "哪里", "在哪")) {
                 return fact(event, "我在薄雾树林附近，还在外出。", "D01_FACT");
@@ -118,7 +126,7 @@ public class StoryFactQueryService {
     private static boolean d02Question(String text) { return contains(text, "小翎", "小鸟", "它伤", "翅膀", "带回来", "碰它", "给它吃", "给它水"); }
     static boolean d01Question(String text) {
         if (contains(text, "看见我", "看到我", "看得见我", "看得到我")) return false;
-        return contains(text, "狐狸", "遇见", "见到", "受伤", "去哪", "哪里", "在哪", "去过", "去了", "发现", "看到", "看见", "为什么", "没继续", "建议", "提醒", "拿到", "物品", "羽毛", "经历", "外出", "回来", "脚印", "蓝光", "翅膀");
+        return contains(text, "狐狸", "遇见", "见到", "受伤", "去哪", "哪里", "在哪", "去过", "去了", "发现", "看到", "看见", "为什么", "没继续", "建议", "提醒", "拿到", "物品", "羽毛", "经历", "外出", "回来", "脚印", "蓝光", "翅膀", "安全", "危险", "什么时候出发", "何时出发", "几点出发");
     }
     private static boolean contains(String text, String... terms) { for (String term : terms) if (text.toLowerCase().contains(term.toLowerCase())) return true; return false; }
 

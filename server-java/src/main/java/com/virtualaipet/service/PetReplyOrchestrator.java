@@ -39,7 +39,16 @@ public class PetReplyOrchestrator {
         String fallback = fallbacks.reply(context);
         String requestedPath = requestedPath(context);
         if (deterministicRoute(context)) return deterministic(context, fallback, requestedPath);
-        if (!content.available()) throw providerFailure("PROVIDER_UNAVAILABLE");
+        if (!content.available()) {
+            // Template is the documented local/default mode. It must remain a
+            // usable, rule-owned companion fallback rather than turning every
+            // ordinary message into a provider outage. A configured PROVIDER
+            // mode without usable credentials still fails loudly below.
+            if ("TEMPLATE".equals(content.mode())) {
+                return templateFallback(context, fallback, requestedPath);
+            }
+            throw providerFailure("PROVIDER_UNAVAILABLE");
+        }
         boolean modelInvoked = content.available();
         long started = System.nanoTime();
         var providerContext = content.replyContext(context, 90, fallback);
@@ -102,6 +111,14 @@ public class PetReplyOrchestrator {
             "rule", GenerationUsage.zero());
         return new OrchestrationResult(result, context.detectedIntent().name(), requestedPath, route,
             false, true, null, context.groundedFactIds(), context.actionResult() != null, "ALLOW", 0);
+    }
+
+    private OrchestrationResult templateFallback(GroundedReplyContext context, String reply, String requestedPath) {
+        GenerationResult result = GenerationResult.fallback(
+            new PetGeneratedContent(reply, reply, reply, "CALM", "IDLE"), "TEMPLATE_MODE");
+        return new OrchestrationResult(result, context.detectedIntent().name(), requestedPath,
+            "TEMPLATE_FALLBACK", false, false, "TEMPLATE_MODE", context.groundedFactIds(),
+            context.actionResult() != null, "ALLOW", 0);
     }
 
     private boolean deterministicRoute(GroundedReplyContext context) {

@@ -39,7 +39,10 @@ public class ChatIntentDetector {
         if (contains(text, "什么时候出发", "什么时候去", "几点走", "现在出发", "现在会出发", "等会儿去", "打算什么时候", "准备什么时候行动", "还要等多久")) {
             return ChatIntent.ACTION_TIMING;
         }
-        if (contains(text, "可以去", "别去", "不要去", "别走太远", "不要走太远", "早点回来", "你决定", "随你决定", "你留下", "让它留下", "你去看看")) {
+        if (EventQuestionSemanticKey.SAFETY.equals(EventQuestionSemanticKey.classify(text))) {
+            return ChatIntent.CURRENT_EVENT;
+        }
+        if (contains(text, "可以去", "别去", "不要去", "别过去", "不要过去", "别走太远", "不要走太远", "早点回来", "你决定", "随你决定", "你留下", "让它留下", "你去看看")) {
             return ChatIntent.EVENT_ADVICE;
         }
         if (contains(text, "你喜欢做什么", "平时喜欢", "爱做什么")) return ChatIntent.PET_PREFERENCE;

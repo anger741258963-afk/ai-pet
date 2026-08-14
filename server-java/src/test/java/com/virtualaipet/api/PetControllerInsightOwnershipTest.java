@@ -35,14 +35,16 @@ class PetControllerInsightOwnershipTest {
 
     @Test
     void seenIsOwnedAndReturnsTheStableTarget() {
-        var expected = new PetPreferenceInsightService.InsightView(12L, "PET_PREFERENCE_DISCOVERED",
-            "关于小灰的新发现", "它好像越来越喜欢和你一起玩了。", "PET_PREFERENCES", 12L,
+        var expected = new PetPreferenceInsightService.InsightView(12L, "PET_PREFERENCE",
+            "PET_SELF_PREFERENCE", 31L, "关于小灰的新发现", "它好像越来越喜欢和你一起玩了。", "PET_PREFERENCES", 12L,
             LocalDateTime.of(2026, 8, 9, 10, 0));
         when(insights.markSeen("PET_OWNER", 12L)).thenReturn(expected);
 
         var actual = controller.markInsightSeen(new CurrentUserContext(7L), "PET_OWNER", 12L);
 
         assertThat(actual.targetType()).isEqualTo("PET_PREFERENCES");
+        assertThat(actual.insightType()).isEqualTo("PET_PREFERENCE");
+        assertThat(actual.sourceId()).isEqualTo(31L);
         verify(ownership).require(7L, "PET_OWNER");
         verify(insights).markSeen("PET_OWNER", 12L);
     }

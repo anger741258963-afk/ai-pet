@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.virtualaipet.api.ApiException;
+import com.virtualaipet.care.PetCareService;
+import com.virtualaipet.service.PetService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +30,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class PetPreferenceInsightMySqlIT {
     @Autowired JdbcTemplate jdbc;
     @Autowired PetPreferenceInsightService insights;
+    @Autowired RelationshipCoreService relationship;
+    @Autowired PetCareService care;
+    @Autowired PetService pets;
 
     private long petId;
     private String petNo;
@@ -105,6 +110,15 @@ class PetPreferenceInsightMySqlIT {
             .containsExactly("被摸脸颊");
         assertThat(count("SELECT COUNT(*) FROM pet_relationship_milestone WHERE pet_id=? AND dedup_key=?", petId,
             "PET_PREF:" + petId + ":TOUCH:CHEEK:LIKE")).isOne();
+        assertThat(jdbc.queryForObject("SELECT source_type FROM pet_relationship_milestone WHERE pet_id=? AND dedup_key=?",
+            String.class, petId, "PET_PREF:" + petId + ":TOUCH:CHEEK:LIKE"))
+            .isEqualTo("PET_TOUCH_PREFERENCE");
+        assertThat(jdbc.queryForObject("SELECT source_id FROM pet_relationship_milestone WHERE pet_id=? AND dedup_key=?",
+            Long.class, petId, "PET_PREF:" + petId + ":TOUCH:CHEEK:LIKE"))
+            .isEqualTo(petId);
+        assertThat(jdbc.queryForObject("SELECT target_type FROM pet_relationship_milestone WHERE pet_id=? AND dedup_key=?",
+            String.class, petId, "PET_PREF:" + petId + ":TOUCH:CHEEK:LIKE"))
+            .isEqualTo("PET_PREFERENCES");
     }
 
     @Test
@@ -129,7 +143,9 @@ class PetPreferenceInsightMySqlIT {
         insights.recordRelationshipStageChange(petId, "NEW_COMPANION", "FAMILIAR_COMPANION", now.plusMinutes(1), "CHAT", 2L);
 
         var first = insights.latestUnseen(petNo);
-        assertThat(first.type()).isEqualTo("RELATIONSHIP_CHANGED");
+        assertThat(first.insightType()).isEqualTo("RELATIONSHIP_CHANGE");
+        assertThat(first.sourceType()).isEqualTo("PET_RELATIONSHIP_STATE");
+        assertThat(first.sourceId()).isEqualTo(petId);
         insights.markSeen(petNo, first.id());
         LocalDateTime seenAt = jdbc.queryForObject("SELECT seen_at FROM pet_relationship_milestone WHERE id=?",
             LocalDateTime.class, first.id());
@@ -149,6 +165,102 @@ class PetPreferenceInsightMySqlIT {
         assertThatThrownBy(() -> insights.markSeen(otherPetNo, insightId)).isInstanceOf(ApiException.class);
         assertThat(jdbc.queryForObject("SELECT seen_at FROM pet_relationship_milestone WHERE id=?", LocalDateTime.class, insightId)).isNull();
         assertThat(count("SELECT COUNT(*) FROM pet_relationship_milestone WHERE pet_id=?", otherPetId)).isZero();
+    }
+
+    @Test
+    void realTouchHabitPreferenceRelationshipAndStoryKeepFourSeparateSemantics() {
+        for (int index = 0; index < 12; index++) {
+            String requestId = "head-" + index;
+            assertThat(relationship.touch(petNo, requestId, "HEAD", "STROKE", 700).accepted()).isTrue();
+            jdbc.update("UPDATE pet_touch_interaction SET occurred_at=? WHERE pet_id=? AND request_id=?",
+                now.minusDays(4L - index / 3), petId, requestId);
+        }
+
+        assertThat(jdbc.queryForObject("SELECT habit_stage FROM pet_touch_preference WHERE pet_id=? AND region_code='HEAD'",
+            String.class, petId)).isEqualTo("PREFERRED");
+        long memoryId = jdbc.queryForObject("SELECT id FROM pet_memory WHERE pet_id=? AND memory_type='INTERACTION_HABIT' AND subject='TOUCH_HEAD'",
+            Long.class, petId);
+        assertThat(jdbc.queryForObject("SELECT message_type FROM pet_chat_message WHERE pet_id=? AND request_id='TOUCH_HABIT:HEAD:PREFERRED'",
+            String.class, petId)).isEqualTo("INTERACTION_HABIT");
+        assertThat(jdbc.queryForObject("SELECT JSON_UNQUOTE(JSON_EXTRACT(structured_metadata_json,'$.insightType')) FROM pet_chat_message WHERE pet_id=? AND request_id='TOUCH_HABIT:HEAD:PREFERRED'",
+            String.class, petId)).isEqualTo("INTERACTION_HABIT");
+        assertThat(jdbc.queryForObject("SELECT CAST(JSON_EXTRACT(structured_metadata_json,'$.sourceId') AS UNSIGNED) FROM pet_chat_message WHERE pet_id=? AND request_id='TOUCH_HABIT:HEAD:PREFERRED'",
+            Long.class, petId)).isEqualTo(memoryId);
+        assertThat(jdbc.queryForObject("SELECT content FROM pet_chat_message WHERE pet_id=? AND request_id='TOUCH_HABIT:HEAD:PREFERRED'",
+            String.class, petId)).contains("习惯").doesNotContain("喜欢");
+        assertThat(count("SELECT COUNT(*) FROM pet_relationship_milestone WHERE pet_id=? AND milestone_type='FIRST_STABLE_PREFERENCE'", petId)).isOne();
+        assertThat(count("SELECT COUNT(*) FROM pet_relationship_milestone WHERE pet_id=? AND milestone_type='RELATIONSHIP_STAGE_CHANGED'", petId)).isOne();
+
+        long definitionId = jdbc.queryForObject("SELECT id FROM event_definition WHERE event_id='D01_FOREST_BLUE_LIGHT' AND version=1",
+            Long.class);
+        jdbc.update("""
+            INSERT INTO pet_event_record
+              (pet_id,event_definition_id,event_id,event_version,chapter_id,status,idempotency_key,completed_at)
+            VALUES (?,?, 'D01_FOREST_BLUE_LIGHT',1,'CHAPTER_01','COMPLETED',?,?)
+            """, petId, definitionId, "P0_STORY:" + petId, now);
+        long eventId = jdbc.queryForObject("SELECT id FROM pet_event_record WHERE idempotency_key=?", Long.class,
+            "P0_STORY:" + petId);
+        long sessionId = jdbc.queryForObject("SELECT id FROM pet_chat_session WHERE pet_id=? ORDER BY id DESC LIMIT 1",
+            Long.class, petId);
+        jdbc.update("""
+            INSERT INTO pet_chat_message
+              (session_id,pet_id,request_id,related_event_record_id,role,content,message_type,structured_metadata_json,model_name,created_at)
+            VALUES (?,?,?,?,'PET','树林里的经历已经有结果了。','PROACTIVE',JSON_OBJECT('source','EVENT_RETURN'),'template',?)
+            """, sessionId, petId, "P0_STORY_MESSAGE:" + petId, eventId, now);
+
+        var story = pets.chatHistory(petNo, 50, null).messages().stream()
+            .filter(message -> "STORY_EVENT".equals(message.insightType()))
+            .filter(message -> Long.valueOf(eventId).equals(message.sourceId())).findFirst().orElseThrow();
+        assertThat(story.insightType()).isEqualTo("STORY_EVENT");
+        assertThat(story.sourceType()).isEqualTo("PET_EVENT_RECORD");
+        assertThat(story.navigationTarget().type()).isEqualTo("HISTORICAL_EVENT");
+    }
+
+    @Test
+    void waitingEventKeepsRestingCareAvailableAndCareDoesNotAdvanceStory() {
+        long definitionId = jdbc.queryForObject(
+            "SELECT id FROM event_definition WHERE event_id='D01_FOREST_BLUE_LIGHT' AND version=1",
+            Long.class);
+        jdbc.update("UPDATE pet_state SET current_status='PREPARING_OUTING',current_location='LAKE_HOUSE',current_action='IDLE',mood=50,state_expected_end_at=? WHERE pet_id=?",
+            now.plusHours(4), petId);
+        jdbc.update("""
+            INSERT INTO pet_event_record
+              (pet_id,event_definition_id,event_id,event_version,chapter_id,chapter_cycle,status,
+               trigger_time,choice_deadline_at,structured_result_json,idempotency_key)
+            VALUES (?,?,'D01_FOREST_BLUE_LIGHT',1,'CHAPTER_01',1,'WAITING_USER_CHOICE',?,?,
+                    JSON_OBJECT('phase','AWAITING_OUTING_ADVICE'),'CARE_EVENT_DECOUPLING')
+            """, petId, definitionId, now, now.plusHours(4));
+        long eventId = jdbc.queryForObject(
+            "SELECT id FROM pet_event_record WHERE pet_id=? AND idempotency_key='CARE_EVENT_DECOUPLING'",
+            Long.class, petId);
+
+        var petState = pets.state(petNo);
+        assertThat(petState.location()).isEqualTo("LAKE_HOUSE");
+        assertThat(petState.status()).isEqualTo("RESTING");
+        assertThat(petState.pendingDecision().eventRecordId()).isEqualTo(eventId);
+        assertThat(petState.displayState().title()).isEqualTo("正在休息");
+        assertThat(petState.displayState().expectedReturnText()).isNull();
+        jdbc.update("""
+            INSERT INTO pet_care_state(pet_id,current_need,next_refresh_at)
+            VALUES (?,'TIRED',?)
+            ON DUPLICATE KEY UPDATE current_need='TIRED',next_refresh_at=VALUES(next_refresh_at),resolved_at=NULL
+            """, petId, now.plusHours(3));
+
+        var state = care.state(petNo);
+        assertThat(state.careAvailable()).isTrue();
+        assertThat(state.currentNeed()).isEqualTo("TIRED");
+        assertThat(state.availableActions()).contains("TOUCH_HEAD", "TOUCH_CHEEK", "KEEP_COMPANY")
+            .doesNotContain("PLAY");
+
+        var company = care.act(petNo, "waiting-company-" + petId, "KEEP_COMPANY");
+        var touch = care.act(petNo, "waiting-touch-" + petId, "TOUCH_HEAD");
+        assertThat(company.resultCode()).isNotEqualTo("ACTION_NOT_ALLOWED");
+        assertThat(touch.resultCode()).isNotEqualTo("ACTION_NOT_ALLOWED");
+        assertThat(company.emotionAfter()).isEqualTo("CALM");
+        assertThat(jdbc.queryForObject("SELECT status FROM pet_event_record WHERE id=?", String.class, eventId))
+            .isEqualTo("WAITING_USER_CHOICE");
+        assertThat(jdbc.queryForObject("SELECT current_status FROM pet_state WHERE pet_id=?", String.class, petId))
+            .isEqualTo("RESTING");
     }
 
     private long seedPet(String device, String no, LocalDateTime birth) {

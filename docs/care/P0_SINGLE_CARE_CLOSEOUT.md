@@ -1,13 +1,19 @@
-# P0 单人照顾闭环关闭记录
+# P0 单人 Care 最终规则
 
-状态：PASS
+## 可用性
 
-真实 MySQL、并发、授权、日收益上限、习惯 dedup 与 DevClock 已复验；Flutter 首页、FEED/PLAY/KEEP_COMPANY 与 HEAD 三阶段模拟器链路均已完成。Java 227 项、Flutter 179 项测试及静态检查全部通过。
+- 服务端 `CareAvailabilityResolver` 与 `PetCareService` 是唯一权威。
+- 普通在家状态按真实 need、behavior、sleep/tired 和冷却返回 `careAvailable`、`availableActions`、`recommendedActions`。
+- 外出或明确锁定可以禁用；Event Waiting、未读事件、OPEN_TOPIC、Proactive Message 和 Relationship Insight 不构成锁定。
+- Flutter 始终保留四个首页入口，只按服务端 action 列表决定 enabled，不强制打开。
 
-本轮修复：
+## 动作与反馈
 
-- 将照顾动作事务提交置于同宠物锁内，避免并发重放在提交窗口返回 409。
-- 让照顾触摸沿用原触摸表/偏好系统，并受照顾关系每日上限约束。
-- 修正 Flutter 对服务端字符串动作数组的解析，恢复推荐动作入口渲染。
+- FEED、PLAY、KEEP_COMPANY、TOUCH_HEAD、TOUCH_CHEEK 复用现有事务、幂等、冷却、重复衰减和每日关系收益上限。
+- Touch 复用 `pet_touch_interaction/pet_touch_preference`，不复制证据。
+- 反应文案来自服务端确定性规则；不展示数值、内部重复阶段或 `+1`。
+- Care 操作不能推进或完成待回应事件。
 
-不包含新功能、Rive 修改或页面重设计。
+## 验收状态
+
+`LAKE_HOUSE + RESTING + AWAITING_ADVICE` 下 Care 区仍存在，TOUCH/KEEP_COMPANY 在现有规则允许时可执行；场景继续显示正在休息，事件等待保持不变。自动化、真实 MySQL 和模拟器结果见 [../P0_RELEASE_CLOSEOUT.md](../P0_RELEASE_CLOSEOUT.md)。

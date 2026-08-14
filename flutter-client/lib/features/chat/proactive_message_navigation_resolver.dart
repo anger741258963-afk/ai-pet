@@ -6,6 +6,8 @@ enum ProactiveNavigationAction {
   sharedMemory,
   chatMessage,
   interaction,
+  petPreferences,
+  relationshipGrowth,
   none,
 }
 
@@ -18,7 +20,9 @@ class ProactiveNavigationResolution {
     ProactiveNavigationAction.diary ||
     ProactiveNavigationAction.sharedMemory => targetId != null,
     ProactiveNavigationAction.chatMessage ||
-    ProactiveNavigationAction.interaction => true,
+    ProactiveNavigationAction.interaction ||
+    ProactiveNavigationAction.petPreferences ||
+    ProactiveNavigationAction.relationshipGrowth => true,
     ProactiveNavigationAction.none => false,
   };
 }
@@ -68,6 +72,14 @@ abstract final class ProactiveMessageNavigationResolver {
       ProactiveNavigationType.interaction =>
         const ProactiveNavigationResolution(
           ProactiveNavigationAction.interaction,
+        ),
+      ProactiveNavigationType.petPreferences =>
+        const ProactiveNavigationResolution(
+          ProactiveNavigationAction.petPreferences,
+        ),
+      ProactiveNavigationType.relationshipGrowth =>
+        const ProactiveNavigationResolution(
+          ProactiveNavigationAction.relationshipGrowth,
         ),
       ProactiveNavigationType.none => const ProactiveNavigationResolution(
         ProactiveNavigationAction.none,

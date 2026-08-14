@@ -25,7 +25,7 @@ final class CareAvailabilityResolver {
             }
             return new Availability(false, "PET_OUTING", null, "UNKNOWN");
         }
-        if ("PREPARING_OUTING".equals(value)) {
+        if ("EVENT_LOCKED".equals(value)) {
             return new Availability(false, "EVENT_LOCKED", null, "NOT_APPLICABLE");
         }
         return Availability.available();

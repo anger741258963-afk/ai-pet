@@ -2,7 +2,6 @@ package com.virtualaipet.conversation;
 
 import static com.virtualaipet.conversation.ConversationModels.*;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.virtualaipet.chat.ChatIntent;
 import com.virtualaipet.memory.OpenTopicService;
@@ -134,6 +133,49 @@ class ConversationReliableActionMySqlIT {
     }
 
     @Test
+    void waitingEventFactQuestionIsConsumedWithoutAdvancingAdvice() {
+        LocalDateTime eventNow = LocalDateTime.now();
+        jdbc.update("UPDATE pet_state SET current_status='RESTING',current_location='LAKE_HOUSE',current_action='IDLE',mood=50 WHERE pet_id=?",
+            petId);
+        long definitionId = jdbc.queryForObject(
+            "SELECT id FROM event_definition WHERE event_id='D01_FOREST_BLUE_LIGHT' AND version=1",
+            Long.class);
+        jdbc.update("INSERT INTO pet_event_record(pet_id,event_definition_id,event_id,event_version,chapter_id,chapter_cycle,status,trigger_time,choice_deadline_at,structured_result_json,idempotency_key) VALUES (?,?,'D01_FOREST_BLUE_LIGHT',1,'CHAPTER_1',1,'WAITING_USER_CHOICE',?,?,CAST('{}' AS JSON),?)",
+            petId, definitionId, eventNow, eventNow.plusMinutes(30), "IT:WAITING-FACT:" + petId);
+        long eventRecordId = jdbc.queryForObject(
+            "SELECT id FROM pet_event_record WHERE pet_id=? AND idempotency_key=?",
+            Long.class, petId, "IT:WAITING-FACT:" + petId);
+
+        var clicked = petService.reply(petNo, new PetReplyRequest(
+            "那道蓝色微光安全吗？", "event-safety-" + petId, "EVENT_QUICK_QUESTION",
+            eventRecordId, null, null, null, null));
+
+        assertThat(clicked.reply()).contains("不能确定", "仍然未知");
+        assertThat(jdbc.queryForObject("SELECT status FROM pet_event_record WHERE id=?", String.class, eventRecordId))
+            .isEqualTo("WAITING_USER_CHOICE");
+        assertThat(jdbc.queryForObject("SELECT user_choice FROM pet_event_record WHERE id=?", String.class, eventRecordId))
+            .isNull();
+        assertThat(jdbc.queryForObject("SELECT JSON_UNQUOTE(JSON_EXTRACT(structured_metadata_json,'$.semanticKey')) FROM pet_chat_message WHERE pet_id=? AND request_id=?",
+            String.class, petId, "event-safety-" + petId)).isEqualTo("EVENT_SAFETY");
+        assertThat(petService.state(petNo).pendingDecision().consumedQuestionKeys())
+            .contains("EVENT_SAFETY");
+
+        var manual = petService.reply(petNo, new PetReplyRequest(
+            "那边会不会危险？", "event-safety-manual-" + petId, "GENERAL_CHAT"));
+        assertThat(manual.reply()).contains("不能确定", "仍然未知");
+        assertThat(jdbc.queryForObject("SELECT JSON_UNQUOTE(JSON_EXTRACT(structured_metadata_json,'$.semanticKey')) FROM pet_chat_message WHERE pet_id=? AND request_id=?",
+            String.class, petId, "event-safety-manual-" + petId)).isEqualTo("EVENT_SAFETY");
+        assertThat(jdbc.queryForObject("SELECT status FROM pet_event_record WHERE id=?", String.class, eventRecordId))
+            .isEqualTo("WAITING_USER_CHOICE");
+
+        petService.reply(petNo, new PetReplyRequest("别过去", "event-advice-" + petId, "GENERAL_CHAT"));
+        assertThat(jdbc.queryForObject("SELECT status FROM pet_event_record WHERE id=?", String.class, eventRecordId))
+            .isIn("EXECUTING", "SKIPPED");
+        assertThat(jdbc.queryForObject("SELECT user_choice FROM pet_event_record WHERE id=?", String.class, eventRecordId))
+            .isNotBlank();
+    }
+
+    @Test
     void multipleOpenTopicsResolveOnlyExplicitPlanAndAmbiguousReturnDoesNothing() {
         for (String subject : List.of("HOSPITAL_VISIT", "JOB_INTERVIEW", "DEFENSE")) {
             String alias = switch (subject) {
@@ -250,30 +292,21 @@ class ConversationReliableActionMySqlIT {
     }
 
     @Test
-    void providerFailureLeavesNoDomainMutationAndReleasesQuota() {
-        String requestId = "provider-fail-" + petId;
-        jdbc.update("INSERT INTO pet_memory(pet_id,memory_type,subject,structured_content,importance,confidence,memory_status,recall_tags,dedup_key,is_user_confirmed) VALUES (?,'USER_FACT','USER_WORK',JSON_OBJECT('summary','用户正在准备工作汇报'),80,1,'ACTIVE',JSON_ARRAY('工作'),?,1)",
-            petId, "IT:FAIL:USAGE:" + petId);
-        long selectedMemoryId = jdbc.queryForObject(
-            "SELECT id FROM pet_memory WHERE pet_id=? AND dedup_key=?", Long.class,
-            petId, "IT:FAIL:USAGE:" + petId);
-        Integer memoryBefore = jdbc.queryForObject("SELECT COUNT(*) FROM pet_memory WHERE pet_id=?", Integer.class, petId);
-        String genderBefore = jdbc.queryForObject("SELECT gender FROM pet WHERE id=?", String.class, petId);
+    void templateModePersistsControlledFallbackAndConsumesOneQuota() {
+        String requestId = "template-fallback-" + petId;
 
-        assertThatThrownBy(() -> generalReplies.reply(petNo,
-            new PetReplyRequest("我明天要去医院，有点紧张", requestId, "GENERAL_CHAT")))
-            .hasMessageContaining("暂时没有生成可展示的回复");
+        var reply = generalReplies.reply(petNo,
+            new PetReplyRequest("在吗？", requestId, "GENERAL_CHAT"));
 
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pet_memory WHERE pet_id=?", Integer.class, petId))
-            .isEqualTo(memoryBefore);
-        assertThat(jdbc.queryForObject("SELECT gender FROM pet WHERE id=?", String.class, petId))
-            .isEqualTo(genderBefore);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pet_chat_message WHERE pet_id=? AND request_id IN (?,?)",
-            Integer.class, petId, requestId, "AI_REPLY:" + requestId)).isZero();
+        assertThat(reply.reply()).isNotBlank();
+        assertThat(reply.generationStatus()).isEqualTo("FALLBACK");
+        assertThat(reply.model()).isEqualTo("template");
+        assertThat(reply.chatPolicy()).isNotNull();
+        assertThat(reply.chatPolicy().dailyUsed()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pet_chat_message WHERE pet_id=? AND role IN ('USER','PET')",
+            Integer.class, petId)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT usage_status FROM chat_usage_record WHERE pet_id=? AND request_id=?",
-            String.class, petId, requestId)).isEqualTo("RELEASED");
-        assertThat(jdbc.queryForObject("SELECT recall_count FROM pet_memory WHERE id=?", Integer.class,
-            selectedMemoryId)).isZero();
+            String.class, petId, requestId)).isEqualTo("CONSUMED");
     }
 
     @Test

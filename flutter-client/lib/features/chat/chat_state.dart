@@ -471,6 +471,7 @@ class ChatState extends ChangeNotifier {
           'CHAT_PROVIDER_UNAVAILABLE',
           'CHAT_SAFETY_SERVICE_UNAVAILABLE',
           'CHAT_REQUEST_IN_PROGRESS',
+          'CHAT_RATE_LIMITED',
         }.contains(code) ||
         failure.statusCode == null ||
         (failure.statusCode != null && failure.statusCode! >= 500)) {

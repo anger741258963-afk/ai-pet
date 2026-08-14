@@ -61,10 +61,11 @@ class PetAnimationTimeline {
   );
 
   static double blinkOpacity(double progress) {
-    if (progress < .2 || progress > .75) return 0;
-    if (progress < .35) return (progress - .2) / .15;
-    if (progress <= .6) return 1;
-    return 1 - ((progress - .6) / .15);
+    final p = progress.clamp(0.0, 1.0);
+    if (p <= .28) return p / .28;
+    if (p <= .45) return 1;
+    if (p <= .85) return 1 - (p - .45) / .40;
+    return 0;
   }
 
   static bool talkingMouthOpen(double progress) {

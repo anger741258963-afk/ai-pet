@@ -10,6 +10,11 @@ import '../../core/formatters/app_date_formatter.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../models/api_models.dart';
+import '../../models/pet_type.dart';
+import '../../services/app_services.dart';
+import '../../pet/visual/dog_visual_state.dart';
+import '../../pet/visual/cat_visual_state.dart';
+import '../../pet/visual/care_presentation_result.dart';
 import '../auth/auth_state.dart';
 import '../chat/chat_policy_state.dart';
 import '../chat/chat_state.dart';
@@ -55,6 +60,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final Map<String, DateTime> _careCooldowns = {};
   final Set<int> _seenInsightRequests = {};
   late final PetAnimationController _petVisual;
+  GoRouter? _router;
+  bool _homeRouteVisible = false;
+  bool _routeRefreshScheduled = false;
 
   @override
   void initState() {
@@ -64,9 +72,38 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final router = GoRouter.of(context);
+    if (_router != router) {
+      _router?.routeInformationProvider.removeListener(_routeChanged);
+      _router = router;
+      _router!.routeInformationProvider.addListener(_routeChanged);
+    }
+    _routeChanged();
+  }
+
+  void _routeChanged() {
+    if (!mounted || _router == null) return;
+    final visible = _router!.routeInformationProvider.value.uri.path == '/home';
+    if (!visible) {
+      _homeRouteVisible = false;
+      return;
+    }
+    if (_homeRouteVisible || _routeRefreshScheduled) return;
+    _homeRouteVisible = true;
+    _routeRefreshScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      _routeRefreshScheduled = false;
+      if (mounted && _homeRouteVisible) await refresh();
+    });
+  }
+
+  @override
   void dispose() {
     WidgetsBinding.instance.addPostFrameCallback((_) => _stopReplyReveal());
     WidgetsBinding.instance.removeObserver(this);
+    _router?.routeInformationProvider.removeListener(_routeChanged);
     _replyRevealTimer?.cancel();
     _careBubbleTimer?.cancel();
     _careCooldownTimer?.cancel();
@@ -338,10 +375,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       );
       if (!mounted) return;
       _rememberCareCooldown(buttonAction, result.cooldownUntil);
-      await _playCareFeedback(result);
+      await _playCareFeedback(result, petNo: petNo);
       if (!mounted) return;
       _showCareBubble(result.responseText);
-      await context.read<HomeState>().refresh(petNo);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -374,7 +410,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     });
   }
 
-  Future<void> _playCareFeedback(CareActionView result) async {
+  Future<void> _playCareFeedback(
+    CareActionView result, {
+    required String petNo,
+  }) async {
     final feedback = CareVisualFeedback.fromResult(result);
     setState(() => _careFeedback = feedback);
     if (feedback.isSoft) {
@@ -382,9 +421,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     } else {
       unawaited(HapticFeedback.mediumImpact());
     }
-    await Future<void>.delayed(feedback.duration);
+    await Future.wait<void>([
+      Future<void>.delayed(feedback.duration),
+      _refreshAfterCare(petNo),
+    ]);
     if (mounted && identical(_careFeedback, feedback)) {
       setState(() => _careFeedback = null);
+    }
+  }
+
+  Future<void> _refreshAfterCare(String petNo) async {
+    try {
+      await context
+          .read<HomeState>()
+          .refresh(petNo)
+          .timeout(const Duration(seconds: 4));
+    } catch (_) {
+      // The current snapshot remains the safe fallback if refresh fails.
     }
   }
 
@@ -499,6 +552,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       timePeriod: snapshot.source.scene?.timePeriod,
       version: snapshot.source.scene?.version,
     );
+    final petType = context.read<AppServices>().pet.pet?.petType ?? PetType.dog;
     final inlineError = switch (_chatFeedback?.phase) {
       _HomeChatFeedbackPhase.failed ||
       _HomeChatFeedbackPhase.safety => _chatFeedback?.message,
@@ -539,6 +593,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           petTapEnabled: _canTouch(snapshot.source, home.care),
           onSpeechTap: () => _openSpeech(model.petSpeech),
           scene: scene,
+          petType: petType,
           petName: snapshot.petName,
           petState: snapshot.source,
           care: home.care,
@@ -619,6 +674,7 @@ class _HomeExperienceBody extends StatelessWidget {
     required this.petTapEnabled,
     required this.onSpeechTap,
     required this.scene,
+    required this.petType,
     required this.petName,
     required this.petState,
     required this.care,
@@ -639,6 +695,7 @@ class _HomeExperienceBody extends StatelessWidget {
   final bool petTapEnabled;
   final VoidCallback onSpeechTap;
   final SceneSpec scene;
+  final PetType petType;
   final String petName;
   final PetStateView petState;
   final CareStateView? care;
@@ -688,12 +745,57 @@ class _HomeExperienceBody extends StatelessWidget {
                 backgroundAlignment: scene.backgroundAlignment,
                 petAnchor: scene.petAnchor,
                 petWidthFactor: scene.petWidthFactor,
+                dogVisibleHeightFactor: scene.dogVisibleHeightFactor,
+                catVisibleHeightFactor: scene.catVisibleHeightFactor,
+                petType: petType,
                 speechBubbleAnchor: scene.speechBubbleAnchor,
                 statusAnchor: scene.statusAnchor,
                 petVisualScale: scene.petVisualScale,
                 petVisualOffset: scene.petVisualOffset,
                 petFeedbackScale: careFeedback?.petScale ?? 1,
                 petFeedbackOffset: careFeedback?.petOffset ?? Offset.zero,
+                dogVisualState: DogVisualStateResolver.resolve(
+                  behavior: petState.action,
+                  status: petState.status,
+                  mood: petState.mood,
+                  reactionAction: careFeedback?.actionType,
+                  reactionCode: careFeedback?.reactionCode,
+                  repeatStage: careFeedback?.repeatStage,
+                  reactionEffective: careFeedback?.accepted ?? true,
+                ),
+                dogReactionIntensity:
+                    careFeedback?.reactionIntensity ??
+                    DogReactionIntensity.fresh,
+                dogAmbientTone: switch (SceneAssetRegistry.timePeriod(
+                  petState.scene?.timePeriod,
+                )) {
+                  SceneTimePeriod.morning => DogAmbientTone.morning,
+                  SceneTimePeriod.day => DogAmbientTone.day,
+                  SceneTimePeriod.sunset => DogAmbientTone.sunset,
+                  SceneTimePeriod.night => DogAmbientTone.night,
+                },
+                catVisualState: CatVisualStateResolver.resolve(
+                  behavior: petState.action,
+                  status: petState.status,
+                  mood: petState.mood,
+                  reactionAction: careFeedback?.actionType,
+                  reactionCode: careFeedback?.reactionCode,
+                  repeatStage: careFeedback?.repeatStage,
+                  reactionEffective: careFeedback?.accepted ?? true,
+                ),
+                catReactionIntensity: careFeedback?.repeatStage == 'SATURATED'
+                    ? CatReactionIntensity.saturated
+                    : careFeedback?.repeatStage == 'FAMILIAR'
+                    ? CatReactionIntensity.familiar
+                    : CatReactionIntensity.fresh,
+                catAmbientTone: switch (SceneAssetRegistry.timePeriod(
+                  petState.scene?.timePeriod,
+                )) {
+                  SceneTimePeriod.morning => CatAmbientTone.morning,
+                  SceneTimePeriod.day => CatAmbientTone.day,
+                  SceneTimePeriod.sunset => CatAmbientTone.sunset,
+                  SceneTimePeriod.night => CatAmbientTone.night,
+                },
                 sceneOverlay: careFeedback == null
                     ? null
                     : CareSceneOverlay(
@@ -769,7 +871,8 @@ class _HomeInsightRow extends StatelessWidget {
           child: Row(
             children: [
               Icon(
-                insight.type == 'PET_PREFERENCE_DISCOVERED'
+                insight.type == 'PET_PREFERENCE' ||
+                        insight.type == 'INTERACTION_HABIT'
                     ? Icons.auto_awesome_rounded
                     : Icons.favorite_outline_rounded,
                 size: 20,
@@ -998,13 +1101,13 @@ class _TouchRegionSheet extends StatelessWidget {
           ListTile(
             key: const Key('care-touch-head'),
             leading: const Icon(Icons.back_hand_outlined),
-            title: const Text('摸摸头'),
+            title: const Text('摸摸头顶'),
             onTap: () => Navigator.pop(context, 'HEAD'),
           ),
           ListTile(
             key: const Key('care-touch-cheek'),
             leading: const Icon(Icons.favorite_outline),
-            title: const Text('摸摸脸颊'),
+            title: const Text('轻碰脸颊'),
             onTap: () => Navigator.pop(context, 'CHEEK'),
           ),
         ],
@@ -1022,16 +1125,16 @@ class CareVisualFeedback {
     required this.duration,
     required this.petScale,
     required this.petOffset,
+    required this.accepted,
   });
 
   factory CareVisualFeedback.fromResult(CareActionView result) {
-    final rejected = const {
-      'SATURATED',
-      'ALREADY_SATISFIED',
-      'TIRED',
-      'SLEEPY',
-      'SENSITIVE',
-    }.contains(result.reactionCode);
+    final accepted = CarePresentationResult.accepted(
+      effective: result.effective,
+      reactionCode: result.reactionCode,
+      repeatStage: result.repeatStage,
+    );
+    final rejected = !accepted;
     final action = result.actionType;
     final familiar = result.repeatStage == 'FAMILIAR';
     final double normalScale = switch (action) {
@@ -1068,6 +1171,7 @@ class CareVisualFeedback {
           : familiar
           ? normalOffset * .5
           : normalOffset,
+      accepted: accepted,
     );
   }
 
@@ -1077,14 +1181,11 @@ class CareVisualFeedback {
   final Duration duration;
   final double petScale;
   final Offset petOffset;
+  final bool accepted;
 
-  bool get isRefusal => const {
-    'SATURATED',
-    'ALREADY_SATISFIED',
-    'TIRED',
-    'SLEEPY',
-    'SENSITIVE',
-  }.contains(reactionCode);
+  bool get isRefusal => !accepted;
+  DogReactionIntensity get reactionIntensity =>
+      DogVisualStateResolver.intensity(repeatStage);
   bool get isFreshTouch =>
       !isRefusal &&
       repeatStage == 'FRESH' &&

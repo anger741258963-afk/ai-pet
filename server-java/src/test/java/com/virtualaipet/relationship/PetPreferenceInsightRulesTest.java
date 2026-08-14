@@ -75,6 +75,22 @@ class PetPreferenceInsightRulesTest {
         assertThat(PetPreferenceInsightService.togetherEligible(365, 365)).isFalse();
     }
 
+    @Test void structuredMilestonesNeverCollapseIntoEventSemantics() {
+        assertThat(PetPreferenceInsightService.insightType("FIRST_STABLE_PREFERENCE"))
+            .isEqualTo("PET_PREFERENCE");
+        assertThat(PetPreferenceInsightService.insightType("FIRST_STABLE_INTERACTION_HABIT"))
+            .isEqualTo("INTERACTION_HABIT");
+        assertThat(PetPreferenceInsightService.insightType("RELATIONSHIP_STAGE_CHANGED"))
+            .isEqualTo("RELATIONSHIP_CHANGE");
+        assertThat(PetPreferenceInsightService.insightType("STORY_EVENT"))
+            .isEqualTo("STORY_EVENT");
+    }
+
+    @Test void interactionHabitCopyNeverInventsARealPreference() {
+        assertThat(RelationshipCoreService.interactionHabitNoticeText("HEAD", "PREFERRED"))
+            .contains("习惯").doesNotContain("喜欢");
+    }
+
     @Test void preferenceServiceHasNoProviderDependency() {
         assertThat(Arrays.stream(PetPreferenceInsightService.class.getDeclaredFields())
             .map(field -> field.getType().getName()))

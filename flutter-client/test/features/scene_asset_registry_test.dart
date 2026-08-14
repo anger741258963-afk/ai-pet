@@ -16,6 +16,7 @@ void main() {
         expect(spec.assetPath, contains('assets/backgrounds/scenes/'));
         expect(spec.petWidthFactor, greaterThan(0));
         expect(spec.petVisualScale, greaterThan(0));
+        expect(spec.dogVisibleHeightFactor, inInclusiveRange(.43, .57));
       }
     }
   });

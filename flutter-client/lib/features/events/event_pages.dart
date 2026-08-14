@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../models/api_models.dart';
+import '../../pet/visual/dog_visual_state.dart';
 import '../auth/auth_state.dart';
 import '../home/home_state.dart';
 import '../profile/profile_overview_state.dart';
@@ -38,7 +39,11 @@ class EventNotificationPage extends StatelessWidget {
               children: [
                 const PetStatusChip(label: '来自宠物的主动消息'),
                 const SizedBox(height: AppSpacing.lg),
-                const PetAnimatedView(size: 230, showFrame: false),
+                const PetAnimatedView(
+                  size: 230,
+                  showFrame: false,
+                  dogVisualState: DogVisualState.neutral,
+                ),
                 const SizedBox(height: AppSpacing.lg),
                 Text(title, style: Theme.of(context).textTheme.headlineMedium),
                 const SizedBox(height: AppSpacing.sm),
@@ -170,7 +175,13 @@ class _EventDetailPageState extends State<EventDetailPage>
           AppSpacing.xl,
         ),
         children: [
-          const Center(child: PetAnimatedView(size: 190, showFrame: false)),
+          const Center(
+            child: PetAnimatedView(
+              size: 190,
+              showFrame: false,
+              dogVisualState: DogVisualState.neutral,
+            ),
+          ),
           const SizedBox(height: AppSpacing.md),
           AppCard(
             child: Column(

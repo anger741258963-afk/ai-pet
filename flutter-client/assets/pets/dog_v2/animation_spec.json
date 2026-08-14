@@ -1,0 +1,108 @@
+{
+  "character": "dog_v2",
+  "target": "Flutter + Rive",
+  "fps": 60,
+  "animations": {
+    "idle": {
+      "loop": true,
+      "durationSec": 3.2,
+      "layers": [
+        "body",
+        "head",
+        "ear_left",
+        "ear_right",
+        "tail",
+        "pupil_left",
+        "pupil_right"
+      ],
+      "notes": "subtle breathing, tiny head drift, slow tail motion"
+    },
+    "blink": {
+      "loop": false,
+      "durationSec": 0.22,
+      "layers": [
+        "eyelid_left",
+        "eyelid_right"
+      ]
+    },
+    "happy": {
+      "loop": false,
+      "durationSec": 1.2,
+      "layers": [
+        "head",
+        "ear_left",
+        "ear_right",
+        "tail",
+        "mouth_happy",
+        "eyebrow_left",
+        "eyebrow_right"
+      ]
+    },
+    "sad_worried": {
+      "loop": true,
+      "durationSec": 2.8,
+      "layers": [
+        "head",
+        "ear_left",
+        "ear_right",
+        "eyebrow_left",
+        "eyebrow_right",
+        "mouth_sad",
+        "pupil_left",
+        "pupil_right"
+      ]
+    },
+    "sleep": {
+      "loop": true,
+      "durationSec": 4.0,
+      "reference": "pose_sheet.png",
+      "notes": "Use a dedicated sleep pose/raster if full-body deformation is insufficient."
+    },
+    "talking": {
+      "loop": true,
+      "durationSec": 1.0,
+      "layers": [
+        "mouth_neutral",
+        "mouth_open",
+        "head"
+      ]
+    },
+    "head_touch": {
+      "loop": false,
+      "durationSec": 0.7,
+      "layers": [
+        "head",
+        "ear_left",
+        "ear_right",
+        "eyebrow_left",
+        "eyebrow_right",
+        "mouth_happy"
+      ]
+    },
+    "cheek_touch": {
+      "loop": false,
+      "durationSec": 0.8,
+      "layers": [
+        "head",
+        "pupil_left",
+        "pupil_right",
+        "mouth_happy"
+      ]
+    },
+    "play": {
+      "loop": false,
+      "durationSec": 1.4,
+      "reference": "pose_sheet.png"
+    },
+    "eat": {
+      "loop": false,
+      "durationSec": 1.6,
+      "reference": "pose_sheet.png"
+    },
+    "walk": {
+      "loop": true,
+      "durationSec": 0.9,
+      "reference": "pose_sheet.png"
+    }
+  }
+}

@@ -514,8 +514,8 @@ public class GeneralAiReplyWorkflow {
         boolean story = "OUTING".equals(pet.status()) || "EXPLORING".equals(pet.status());
         String outing = "NORMAL_OUTING".equals(pet.status()) ? "NORMAL" : story ? "STORY" : "NONE";
         boolean sleeping = "SLEEP".equals(pet.action()) || "RESTING".equals(pet.status());
-        boolean careAvailable = !sleeping && !story && !"NORMAL_OUTING".equals(pet.status())
-            && !"PREPARING_OUTING".equals(pet.status());
+        boolean careAvailable = !story && !"NORMAL_OUTING".equals(pet.status())
+            && !"EVENT_LOCKED".equals(pet.status());
         return new RealitySnapshot(pet.id(), pet.petNo(), pet.name(), pet.species(), pet.personality(),
             pet.location(), pet.action(), pet.mood(), sleeping, outing, pet.expectedEndAt(), currentEvent,
             eventPhaseOrPetStatus(pet.id(), pet.status()), careAvailable, relationshipStage(pet.id()), now, ZoneId.of(pet.timezone()),

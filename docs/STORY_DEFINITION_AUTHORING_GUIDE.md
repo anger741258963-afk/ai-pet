@@ -13,7 +13,7 @@
 
 下线时应先发布更高版本或把旧版本状态调整为 `OFFLINE` 的受控运维操作；`OFFLINE` 不创建新实例。需要关系阈值等无法用 DSL 表达的少量规则时，使用已注册的 `handlerKey`，但 handler 不能持有事务、执行 SQL 或调用 AI。
 
-普通 TEXT_FIRST 剧情只使用既有状态、建议、消息、日记和事实问答时，不需要升级 Unity。只有新增页面、交互类型、模型、动画或全新展示组件时才需要客户端升级。
+普通 TEXT_FIRST 剧情只使用既有状态、建议、消息、回忆和事实问答时，不需要升级 Flutter。只有 API/DTO 或既有展示原语发生兼容性变化时才需要客户端调整。当前处于 Feature Freeze，不允许发布新剧情；本指南仅作为既有定义的维护契约。
 
 ## Pre-publish Acceptance
 
@@ -30,5 +30,5 @@ Before publishing a normal story:
 6. Verify user A cannot read or mutate user B's pet or event.
 7. Confirm router logs retain story code, record id, engine, version, phase,
    owner and result without logging tokens.
-8. Run the existing Unity TEXT_FIRST QA. If the story uses only existing
-   presentation primitives, no client change or new model is needed.
+8. Run the existing Flutter TEXT_FIRST QA. If the story uses only existing
+   presentation primitives, no client change or new visual asset is needed.

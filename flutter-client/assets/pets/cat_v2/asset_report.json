@@ -1,0 +1,602 @@
+{
+  "asset_atlas.png": {
+    "size": [
+      1254,
+      1254
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 1493672
+  },
+  "bandana.png": {
+    "size": [
+      256,
+      170
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 48074
+  },
+  "body.png": {
+    "size": [
+      269,
+      268
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 101189
+  },
+  "ear_left.png": {
+    "size": [
+      208,
+      260
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 253,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 75801
+  },
+  "ear_right.png": {
+    "size": [
+      201,
+      259
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 254,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 71339
+  },
+  "expression_curious.png": {
+    "size": [
+      154,
+      200
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 29703
+  },
+  "expression_excited.png": {
+    "size": [
+      160,
+      200
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 36373
+  },
+  "expression_happy.png": {
+    "size": [
+      155,
+      200
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 34075
+  },
+  "expression_neutral.png": {
+    "size": [
+      155,
+      200
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 35998
+  },
+  "expression_open.png": {
+    "size": [
+      160,
+      200
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 36373
+  },
+  "expression_sad.png": {
+    "size": [
+      155,
+      200
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 37090
+  },
+  "expression_sheet.png": {
+    "size": [
+      1254,
+      1254
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 1771606
+  },
+  "expression_sleepy.png": {
+    "size": [
+      165,
+      200
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 34266
+  },
+  "expression_worried.png": {
+    "size": [
+      155,
+      200
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 37090
+  },
+  "eye_left.png": {
+    "size": [
+      237,
+      193
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 254,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 65466
+  },
+  "eye_right.png": {
+    "size": [
+      237,
+      193
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 253,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 65886
+  },
+  "eyebrow_left.png": {
+    "size": [
+      222,
+      167
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 254,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 41346
+  },
+  "eyebrow_right.png": {
+    "size": [
+      221,
+      162
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 253,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 39739
+  },
+  "eyelid_left.png": {
+    "size": [
+      225,
+      129
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 254,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 42633
+  },
+  "eyelid_right.png": {
+    "size": [
+      227,
+      128
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 41974
+  },
+  "head.png": {
+    "size": [
+      310,
+      274
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 254,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 127053
+  },
+  "layers_v2/eyelid_left.png": {
+    "size": [
+      1024,
+      1024
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 254,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 27144
+  },
+  "layers_v2/eyelid_right.png": {
+    "size": [
+      1024,
+      1024
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 26459
+  },
+  "layers_v2/head_state_curious.png": {
+    "size": [
+      1024,
+      1024
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 231677
+  },
+  "layers_v2/head_state_excited.png": {
+    "size": [
+      1024,
+      1024
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 272932
+  },
+  "layers_v2/head_state_happy.png": {
+    "size": [
+      1024,
+      1024
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 251055
+  },
+  "layers_v2/head_state_neutral.png": {
+    "size": [
+      1024,
+      1024
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 274851
+  },
+  "layers_v2/head_state_open.png": {
+    "size": [
+      1024,
+      1024
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 272932
+  },
+  "layers_v2/head_state_sad.png": {
+    "size": [
+      1024,
+      1024
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 233821
+  },
+  "layers_v2/head_state_sleepy.png": {
+    "size": [
+      1024,
+      1024
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 243914
+  },
+  "layers_v2/head_state_worried.png": {
+    "size": [
+      1024,
+      1024
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 233821
+  },
+  "layers_v2/mouth_open.png": {
+    "size": [
+      1024,
+      1024
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 253,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 39563
+  },
+  "layers_v2/reference_full_character_1024.png": {
+    "size": [
+      1024,
+      1024
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 444157
+  },
+  "mouth_happy.png": {
+    "size": [
+      263,
+      150
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 253,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 44054
+  },
+  "mouth_neutral.png": {
+    "size": [
+      275,
+      150
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 254,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 45789
+  },
+  "mouth_open.png": {
+    "size": [
+      285,
+      184
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 253,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 57640
+  },
+  "mouth_sad.png": {
+    "size": [
+      260,
+      145
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 254,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 42687
+  },
+  "paw_back_left.png": {
+    "size": [
+      162,
+      235
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 254,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 50392
+  },
+  "paw_back_right.png": {
+    "size": [
+      162,
+      236
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 254,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 50567
+  },
+  "paw_front_left.png": {
+    "size": [
+      141,
+      254
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 49389
+  },
+  "paw_front_right.png": {
+    "size": [
+      139,
+      255
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 50814
+  },
+  "pose_sheet.png": {
+    "size": [
+      1254,
+      1254
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 1393583
+  },
+  "pupil_left.png": {
+    "size": [
+      158,
+      165
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 25803
+  },
+  "pupil_right.png": {
+    "size": [
+      158,
+      165
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 26556
+  },
+  "reference_3q.png": {
+    "size": [
+      294,
+      341
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 122585
+  },
+  "reference_back.png": {
+    "size": [
+      241,
+      331
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 105251
+  },
+  "reference_front.png": {
+    "size": [
+      272,
+      329
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 123643
+  },
+  "reference_full_character.png": {
+    "size": [
+      240,
+      325
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 95680
+  },
+  "reference_side.png": {
+    "size": [
+      268,
+      326
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 255,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 101052
+  },
+  "tail.png": {
+    "size": [
+      224,
+      265
+    ],
+    "rgba": true,
+    "alphaMin": 0,
+    "alphaMax": 254,
+    "hasTransparency": true,
+    "hasVisiblePixels": true,
+    "bytes": 68147
+  }
+}

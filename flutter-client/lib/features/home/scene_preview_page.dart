@@ -118,12 +118,15 @@ class _ScenePreviewPageState extends State<ScenePreviewPage> {
                     backgroundAlignment: spec.backgroundAlignment,
                     petAnchor: spec.petAnchor,
                     petWidthFactor: spec.petWidthFactor,
+                    dogVisibleHeightFactor: spec.dogVisibleHeightFactor,
+                    catVisibleHeightFactor: spec.catVisibleHeightFactor,
                     speechBubbleAnchor: spec.speechBubbleAnchor,
                     statusAnchor: spec.statusAnchor,
                     petVisualScale: spec.petVisualScale,
                     petVisualOffset: spec.petVisualOffset,
                     visualStateOverride: behavior,
                     petConfig: PetVisualConfigResolver.fromType(petType),
+                    petType: petType,
                   ),
                   if (grid)
                     const Positioned.fill(
@@ -175,6 +178,8 @@ class _ScenePreviewPageState extends State<ScenePreviewPage> {
             'scene key: ${family.name}_${period.name}\n'
             'asset: ${spec.assetPath}\n'
             'petAnchor: ${spec.petAnchor}; width: ${spec.petWidthFactor}\n'
+            'dog visible height: ${spec.dogVisibleHeightFactor}\n'
+            'cat visible height: ${spec.catVisibleHeightFactor}\n'
             'petVisualScale: ${spec.petVisualScale}; offset: ${spec.petVisualOffset}\n'
             'bubble: ${spec.speechBubbleAnchor}; status: ${spec.statusAnchor}',
             key: const Key('scene-preview-spec'),

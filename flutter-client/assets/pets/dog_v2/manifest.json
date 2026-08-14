@@ -1,0 +1,210 @@
+{
+  "character": "dog_v2",
+  "displayName": "二白",
+  "version": 1,
+  "background": "transparent",
+  "design": {
+    "signature": [
+      "one upright ear + one folded ear",
+      "warm gray / cream coat",
+      "brown eyes",
+      "blue bandana is an optional independent accessory"
+    ],
+    "defaultExpression": "neutral / gentle / curious",
+    "approxHeadBodyRatio": "2.5 heads"
+  },
+  "layers": [
+    {
+      "name": "body",
+      "file": "body.png",
+      "pivot": [
+        0.5,
+        0.22
+      ]
+    },
+    {
+      "name": "head",
+      "file": "head.png",
+      "pivot": [
+        0.5,
+        0.78
+      ]
+    },
+    {
+      "name": "ear_left",
+      "file": "ear_left.png",
+      "pivot": [
+        0.52,
+        0.92
+      ]
+    },
+    {
+      "name": "ear_right",
+      "file": "ear_right.png",
+      "pivot": [
+        0.48,
+        0.9
+      ]
+    },
+    {
+      "name": "eyebrow_left",
+      "file": "eyebrow_left.png",
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "eyebrow_right",
+      "file": "eyebrow_right.png",
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "eye_left",
+      "file": "eye_left.png",
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "eye_right",
+      "file": "eye_right.png",
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "pupil_left",
+      "file": "pupil_left.png",
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "pupil_right",
+      "file": "pupil_right.png",
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "eyelid_left",
+      "file": "eyelid_left.png",
+      "pivot": [
+        0.5,
+        0.7
+      ]
+    },
+    {
+      "name": "eyelid_right",
+      "file": "eyelid_right.png",
+      "pivot": [
+        0.5,
+        0.7
+      ]
+    },
+    {
+      "name": "mouth_neutral",
+      "file": "mouth_neutral.png",
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "mouth_happy",
+      "file": "mouth_happy.png",
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "mouth_open",
+      "file": "mouth_open.png",
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "mouth_sad",
+      "file": "mouth_sad.png",
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "paw_front_left",
+      "file": "paw_front_left.png",
+      "pivot": [
+        0.5,
+        0.12
+      ]
+    },
+    {
+      "name": "paw_front_right",
+      "file": "paw_front_right.png",
+      "pivot": [
+        0.5,
+        0.12
+      ]
+    },
+    {
+      "name": "paw_back_left",
+      "file": "paw_back_left.png",
+      "pivot": [
+        0.5,
+        0.12
+      ]
+    },
+    {
+      "name": "paw_back_right",
+      "file": "paw_back_right.png",
+      "pivot": [
+        0.5,
+        0.12
+      ]
+    },
+    {
+      "name": "tail",
+      "file": "tail.png",
+      "pivot": [
+        0.18,
+        0.78
+      ]
+    },
+    {
+      "name": "bandana",
+      "file": "bandana.png",
+      "pivot": [
+        0.5,
+        0.18
+      ],
+      "optional": true
+    }
+  ],
+  "references": [
+    "reference_full_character.png",
+    "reference_front.png",
+    "reference_3q.png",
+    "reference_side.png",
+    "reference_back.png",
+    "expression_sheet.png",
+    "pose_sheet.png"
+  ],
+  "notes": [
+    "All PNG files use RGBA transparency.",
+    "The modular layers are generated production/reference assets. Before final Rive rigging, align layer pivots against reference_full_character.png.",
+    "Do not bake the blue bandana into body.png; keep it replaceable.",
+    "Keep the one-upright/one-folded ear silhouette as a locked identity feature."
+  ]
+}

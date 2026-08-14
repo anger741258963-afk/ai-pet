@@ -219,7 +219,7 @@ public class XiaolingStoryService {
             WHERE id=? AND status='EXECUTING'
             """, now.plusHours(4), toJson(result), event.id());
         jdbc.update("""
-            UPDATE pet_state SET current_status='PREPARING_OUTING',current_location='LAKE_HOUSE',current_action='IDLE',
+            UPDATE pet_state SET current_status='RESTING',current_location='LAKE_HOUSE',current_action='IDLE',
                 state_started_at=?,state_expected_end_at=?,last_advance_time=?,version=version+1 WHERE pet_id=?
             """, now, now.plusHours(4), now, pet.id());
         saveProactive(pet.id(), event.id(), "D02_DISCOVERY_RETURN:" + event.id(), discoveryReturnText(pet.species()), "D02_DISCOVERY_RETURN", now);

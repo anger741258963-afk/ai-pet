@@ -164,6 +164,102 @@ void main() {
     expect(find.text('这是重新进入聊天页后同步到的最新消息。'), findsOneWidget);
   });
 
+  testWidgets('only structured story messages use EventCard semantics', (
+    tester,
+  ) async {
+    final gateway = FakePetGateway();
+    gateway.serverMessages
+      ..clear()
+      ..addAll([
+        ChatMessageView(
+          messageId: 201,
+          role: ChatRole.pet,
+          content: '我好像开始喜欢你摸摸我的头顶啦。',
+          messageType: 'PET_PREFERENCE',
+          insightType: 'PET_PREFERENCE',
+          createdAt: DateTime(2026, 8, 11, 10),
+        ),
+        ChatMessageView(
+          messageId: 202,
+          role: ChatRole.pet,
+          content: '你最近常常摸摸我的头顶，我已经慢慢习惯啦。',
+          messageType: 'INTERACTION_HABIT',
+          insightType: 'INTERACTION_HABIT',
+          createdAt: DateTime(2026, 8, 11, 10, 1),
+        ),
+        ChatMessageView(
+          messageId: 203,
+          role: ChatRole.pet,
+          content: '我们好像比刚认识的时候更熟悉彼此了。',
+          messageType: 'RELATIONSHIP_CHANGE',
+          insightType: 'RELATIONSHIP_CHANGE',
+          createdAt: DateTime(2026, 8, 11, 10, 2),
+        ),
+        ChatMessageView(
+          messageId: 204,
+          role: ChatRole.pet,
+          content: '树林里的经历已经有结果了。',
+          messageType: 'STORY_EVENT',
+          insightType: 'STORY_EVENT',
+          navigationTarget: const ProactiveNavigationTargetView(
+            type: ProactiveNavigationType.historicalEvent,
+            eventRecordId: 11,
+          ),
+          createdAt: DateTime(2026, 8, 11, 10, 3),
+        ),
+      ]);
+    final services = await authenticatedServices(gateway);
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('聊天'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(EventCard), findsOneWidget);
+    expect(find.text('已完成'), findsOneWidget);
+    expect(find.text('它形成了新的喜好'), findsOneWidget);
+    expect(find.text('你们形成了新的互动习惯'), findsOneWidget);
+    expect(find.text('你们之间有了点变化'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is MessageBubble &&
+            widget.content == '你最近常常摸摸我的头顶，我已经慢慢习惯啦。',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('preference insight metadata opens existing preferences', (
+    tester,
+  ) async {
+    final gateway = FakePetGateway();
+    gateway.serverMessages
+      ..clear()
+      ..add(
+        ChatMessageView(
+          messageId: 205,
+          role: ChatRole.pet,
+          content: '我好像开始喜欢你摸摸我的头顶啦。',
+          messageType: 'PET_PREFERENCE',
+          insightType: 'PET_PREFERENCE',
+          navigationTarget: const ProactiveNavigationTargetView(
+            type: ProactiveNavigationType.petPreferences,
+          ),
+          createdAt: DateTime(2026, 8, 11, 10),
+        ),
+      );
+    final services = await authenticatedServices(gateway);
+    await tester.pumpWidget(VirtualPetApp(services: services));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('聊天'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('它形成了新的喜好'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pet-preferences-page')), findsOneWidget);
+  });
+
   testWidgets(
     'chat composer uses send action and submits one committed message',
     (tester) async {

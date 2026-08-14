@@ -1,0 +1,101 @@
+{
+  "version": 2,
+  "character": "CAT_V2",
+  "architecture": "DOG_V2_STYLE_HYBRID_REFERENCE_PLUS_STATE_HEAD",
+  "canvasWidth": 1024,
+  "canvasHeight": 1024,
+  "centerX": 512,
+  "baselineY": 900,
+  "visibleBounds": {
+    "x": 214,
+    "y": 180,
+    "width": 597,
+    "height": 720
+  },
+  "headTargetRect": {
+    "x": 214,
+    "y": 180,
+    "width": 597,
+    "height": 446
+  },
+  "headRects": {
+    "neutral": {
+      "x": 238,
+      "y": 180,
+      "w": 549,
+      "h": 446
+    },
+    "happy": {
+      "x": 240,
+      "y": 180,
+      "w": 544,
+      "h": 446
+    },
+    "worried": {
+      "x": 267,
+      "y": 180,
+      "w": 490,
+      "h": 446
+    },
+    "sad": {
+      "x": 267,
+      "y": 180,
+      "w": 490,
+      "h": 446
+    },
+    "sleepy": {
+      "x": 226,
+      "y": 180,
+      "w": 573,
+      "h": 446
+    },
+    "curious": {
+      "x": 230,
+      "y": 180,
+      "w": 563,
+      "h": 446
+    },
+    "excited": {
+      "x": 230,
+      "y": 180,
+      "w": 565,
+      "h": 446
+    },
+    "open": {
+      "x": 230,
+      "y": 180,
+      "w": 565,
+      "h": 446
+    }
+  },
+  "fineOverlayRects": {
+    "eyelid_left": {
+      "x": 354,
+      "y": 336,
+      "w": 143,
+      "h": 81
+    },
+    "eyelid_right": {
+      "x": 527,
+      "y": 336,
+      "w": 143,
+      "h": 80
+    },
+    "mouth_open": {
+      "x": 416,
+      "y": 422,
+      "w": 191,
+      "h": 122
+    }
+  },
+  "recommendedRenderer": [
+    "reference_full_character_1024.png as locked lower-body/tail identity source",
+    "one head_state_* at a time",
+    "eyelid_left/right only for blink/slow-blink after alignment QA",
+    "mouth_open only for irregular talking after alignment QA"
+  ],
+  "doNotUseInProductionWithoutQA": [
+    "independent body/tail/ear/paw source layers",
+    "pose_sheet crop as a replacement for locked identity"
+  ]
+}

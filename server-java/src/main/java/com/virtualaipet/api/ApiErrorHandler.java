@@ -65,7 +65,8 @@ public class ApiErrorHandler {
     private boolean retryable(int status, String code) {
         if ("CHAT_PROVIDER_UNAVAILABLE".equals(code)
             || "CHAT_SAFETY_SERVICE_UNAVAILABLE".equals(code)
-            || "CHAT_REQUEST_IN_PROGRESS".equals(code)) return true;
+            || "CHAT_REQUEST_IN_PROGRESS".equals(code)
+            || "CHAT_RATE_LIMITED".equals(code)) return true;
         return status == 408 || status == 425 || status >= 500;
     }
 }

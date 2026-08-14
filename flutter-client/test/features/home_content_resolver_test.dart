@@ -192,6 +192,24 @@ void main() {
     expect(result.questionItems.single.sourceId, '12');
     expect(result.questionItems.single.eventRecordId, 12);
     expect(result.questionItems.single.label, contains('蓝色微光'));
+    expect(result.questionItems.single.semanticKey, 'EVENT_SAFETY');
+  });
+
+  test('server-consumed waiting question is not recommended again', () {
+    final result = resolver.resolve(
+      _snapshot(
+        pending: const PendingDecisionView(
+          eventRecordId: 12,
+          eventId: 'D01_FOREST_BLUE_LIGHT',
+          content: '树林边有一道蓝光。',
+          consumedQuestionKeys: ['EVENT_SAFETY'],
+        ),
+      ),
+      now: now,
+    );
+
+    expect(result.questionItems, isEmpty);
+    expect(result.mode, HomeExperienceMode.eventWaitingForUser);
   });
 
   test('normal outing remains a bubble mode without recall CTA content', () {
@@ -231,12 +249,38 @@ void main() {
     expect(result.priority.primaryAction, isNull);
   });
 
-  test('preparing outing status uses first-person voice', () {
+  test('legacy preparing status does not replace behavior with event copy', () {
     final result = resolver.resolve(
       _snapshot(status: 'PREPARING_OUTING'),
       now: now,
     );
-    expect(result.heroStatement, '有点想出去走走，先听听你的意见。');
+    expect(result.environmentSummary, '湖边小屋 · 正在休息');
+    expect(result.heroStatement, isNot(contains('意见')));
+    expect(result.environmentSummary, isNot(contains('回应')));
+  });
+
+  test('resting behavior and waiting event remain separate presentations', () {
+    final result = resolver.resolve(
+      _snapshot(
+        status: 'RESTING',
+        action: 'IDLE',
+        pending: const PendingDecisionView(
+          eventRecordId: 12,
+          eventId: 'D01_FOREST_BLUE_LIGHT',
+          content: '树林边有一道蓝光。',
+        ),
+      ),
+      now: now,
+      care: _care(
+        available: const ['TOUCH_HEAD', 'TOUCH_CHEEK', 'KEEP_COMPANY'],
+        recommended: const ['KEEP_COMPANY'],
+      ),
+    );
+
+    expect(result.mode, HomeExperienceMode.eventWaitingForUser);
+    expect(result.environmentSummary, '湖边小屋 · 正在休息');
+    expect(result.petSpeech.sourceType, HomeSpeechSourceType.pendingAdvice);
+    expect(result.petSpeech.text, contains('聊聊'));
   });
 
   test('outing status and question use the same server location', () {
@@ -329,6 +373,34 @@ void main() {
     expect(outing.headline, '来福的此刻');
     expect(outing.headline, isNot(contains('探索')));
   });
+
+  test('greeting and scene label share the accepted server time period', () {
+    final night = resolver.resolve(
+      _snapshot(
+        scene: const PetSceneView(
+          family: 'LAKE_HOUSE',
+          timePeriod: 'NIGHT',
+          version: 1,
+        ),
+      ),
+      now: DateTime(2026, 7, 18, 10),
+    );
+    expect(night.greeting, startsWith('晚上好'));
+    expect(night.environmentSummary, '湖边小屋 · 夜晚');
+
+    final unsupported = resolver.resolve(
+      _snapshot(
+        scene: const PetSceneView(
+          family: 'MIST_FOREST',
+          timePeriod: 'NIGHT',
+          version: 99,
+        ),
+      ),
+      now: DateTime(2026, 7, 18, 23),
+    );
+    expect(unsupported.greeting, startsWith('下午好'));
+    expect(unsupported.environmentSummary, '湖边小屋 · 白天');
+  });
 }
 
 PetSnapshot _snapshot({
@@ -339,6 +411,7 @@ PetSnapshot _snapshot({
   int mood = 65,
   ProactiveMessageView? proactive,
   PendingDecisionView? pending,
+  PetSceneView? scene,
 }) => PetSnapshot(
   source: PetStateView(
     petNo: 'PET_001',
@@ -349,6 +422,7 @@ PetSnapshot _snapshot({
     mood: mood,
     proactiveMessage: proactive,
     pendingDecision: pending,
+    scene: scene,
   ),
   petName: name,
   updatedAt: DateTime(2026, 7, 18),

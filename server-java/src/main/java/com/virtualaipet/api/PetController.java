@@ -153,8 +153,8 @@ public class PetController {
         return new StateView(state.petNo(), state.location(), state.action(), state.status(), state.energy(), state.mood(),
             state.stateStartedAt(), state.stateExpectedEndAt(), state.nextEventTime(), state.proactiveMessage(),
             state.pendingDecision(), state.displayState(), state.scene(), insight == null ? null : new InsightView(
-                insight.id(), insight.type(), insight.title(), insight.text(), insight.targetType(),
-                insight.targetId(), insight.occurredAt()));
+                insight.id(), insight.insightType(), insight.sourceType(), insight.sourceId(), insight.title(),
+                insight.text(), insight.targetType(), insight.targetId(), insight.occurredAt()));
     }
 
     @PostMapping("/pets/{petNo}/insights/{insightId}/seen")
@@ -164,8 +164,8 @@ public class PetController {
     ) {
         ownership.require(user.userId(), petNo);
         var insight = requirePreferenceInsights().markSeen(petNo, insightId);
-        return new InsightView(insight.id(), insight.type(), insight.title(), insight.text(), insight.targetType(),
-            insight.targetId(), insight.occurredAt());
+        return new InsightView(insight.id(), insight.insightType(), insight.sourceType(), insight.sourceId(),
+            insight.title(), insight.text(), insight.targetType(), insight.targetId(), insight.occurredAt());
     }
 
     @GetMapping("/pets/{petNo}/events/today")

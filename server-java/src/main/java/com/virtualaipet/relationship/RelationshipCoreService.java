@@ -276,38 +276,42 @@ public class RelationshipCoreService {
         String previous = jdbc.queryForObject("SELECT habit_stage FROM pet_touch_preference WHERE pet_id=? AND region_code=?", String.class, pet.id(), region);
         jdbc.update("UPDATE pet_touch_preference SET habit_stage=? WHERE pet_id=? AND region_code=?", stage, pet.id(), region);
         if (!"NEW".equals(stage)) {
-            upsertHabitMemory(pet, region, stage, now);
-            if (!stage.equals(previous)) createTouchHabitNotice(pet, region, stage, now);
+            long memoryId = upsertHabitMemory(pet, region, stage, now);
+            if (!stage.equals(previous)) createTouchHabitNotice(pet, region, stage, memoryId, now);
             if ("PREFERRED".equals(stage)) preferenceInsights.revealTouchPreference(pet.id(), region, now);
         }
     }
 
-    private void upsertHabitMemory(Pet pet, String region, String stage, LocalDateTime now) {
+    private long upsertHabitMemory(Pet pet, String region, String stage, LocalDateTime now) {
         String key = "INTERACTION_HABIT:" + region;
         String text = "你慢慢形成了摸我" + regionText(region) + "的习惯。";
         int updated = jdbc.update("UPDATE pet_memory SET structured_content=JSON_SET(structured_content,'$.text',?,'$.summary',?,'$.habitStage',?),memory_status='ACTIVE',is_user_confirmed=1,updated_at=NOW(3) WHERE pet_id=? AND dedup_key=? AND memory_status='ACTIVE'", text, text, stage, pet.id(), key);
         if (updated == 0) jdbc.update("INSERT INTO pet_memory(pet_id,memory_type,subject,structured_content,importance,emotion,confidence,memory_status,valid_from,recall_tags,dedup_key,is_user_confirmed) VALUES (?,?,?,JSON_OBJECT('text',?,'summary',?,'region',?,'habitStage',?),70,'HAPPY',1,'ACTIVE',?,JSON_ARRAY('TOUCH',?),?,1)",
             pet.id(), MemoryType.INTERACTION_HABIT.name(), "TOUCH_" + region, text, text, region, stage, now, region, key);
+        return jdbc.queryForObject("SELECT id FROM pet_memory WHERE pet_id=? AND dedup_key=? AND memory_status='ACTIVE'", Long.class, pet.id(), key);
     }
 
-    private void createTouchHabitNotice(Pet pet, String region, String stage, LocalDateTime now) {
+    private void createTouchHabitNotice(Pet pet, String region, String stage, long memoryId, LocalDateTime now) {
         ensureRelationship(pet.id(), now);
         String requestId = "TOUCH_HABIT:" + region + ":" + stage;
-        String text = switch (stage) {
-            case "NOTICED" -> "我发现你好像常常会轻轻摸摸我的" + regionText(region) + "。";
-            case "FAMILIAR" -> "我已经有点习惯你摸我的" + regionText(region) + "了。";
-            default -> "我很喜欢你温柔地摸摸我的" + regionText(region) + "。";
-        };
+        String text = interactionHabitNoticeText(region, stage);
         try {
             long session = openSession(pet.id());
-            jdbc.update("INSERT INTO pet_chat_message(session_id,pet_id,request_id,role,content,message_type,structured_metadata_json,model_name,created_at) VALUES (?,?,?,'PET',?,'PROACTIVE',JSON_OBJECT('source','TOUCH_HABIT_NOTICE','navigationType','INTERACTION'),'template',?)",
-                session, pet.id(), requestId, text, now);
+            jdbc.update("INSERT INTO pet_chat_message(session_id,pet_id,request_id,role,content,message_type,structured_metadata_json,model_name,created_at) VALUES (?,?,?,'PET',?,'INTERACTION_HABIT',JSON_OBJECT('source','TOUCH_HABIT_NOTICE','insightType','INTERACTION_HABIT','sourceType','PET_MEMORY','sourceId',?,'navigationType','PET_PREFERENCES'),'template',?)",
+                session, pet.id(), requestId, text, memoryId, now);
             jdbc.update("UPDATE pet_chat_session SET message_count=message_count+1 WHERE id=?", session);
             jdbc.update("UPDATE pet_relationship_state SET last_expressed_at=?,version=version+1 WHERE pet_id=?", now, pet.id());
         } catch (DuplicateKeyException ignored) { }
     }
 
     private void ensureTouchRows(Pet pet) { for (String region : SUPPORTED_REGIONS) jdbc.update("INSERT IGNORE INTO pet_touch_preference(pet_id,region_code,base_affinity) VALUES (?,?,?)", pet.id(), region, baseAffinity(personalityCode(pet.personality()), region)); }
+    static String interactionHabitNoticeText(String region, String stage) {
+        return switch (stage) {
+            case "NOTICED" -> "我发现你好像常常会轻轻摸摸我的" + regionText(region) + "。";
+            case "FAMILIAR" -> "我已经有点习惯你摸我的" + regionText(region) + "了。";
+            default -> "你最近常常摸摸我的" + regionText(region) + "，我已经慢慢习惯啦。";
+        };
+    }
     private void ensureRelationship(long petId, LocalDateTime now) { jdbc.update("INSERT IGNORE INTO pet_relationship_state(pet_id,last_meaningful_contact_at) VALUES (?,?)", petId, now); }
     private void markContact(long petId, LocalDateTime now, boolean positive) { ensureRelationship(petId, now); String before=stage(petId); jdbc.update("UPDATE pet_relationship_state SET familiarity=LEAST(100,familiarity+1),bond=LEAST(100,bond+?),comfort=LEAST(100,comfort+1),last_meaningful_contact_at=?,last_positive_interaction_at=CASE WHEN ? THEN ? ELSE last_positive_interaction_at END,version=version+1 WHERE pet_id=?", positive ? 2 : 0, now, positive, now, petId); preferenceInsights.recordRelationshipStageChange(petId,before,stage(petId),now,"TOUCH",null); }
     /** One centralized precedence gate prevents ordinary feedback from overwriting a stronger state. */
@@ -406,7 +410,7 @@ public class RelationshipCoreService {
     private Pet pet(String no){return jdbc.query("SELECT p.id,p.user_id,p.name,CAST(s.personality_json AS CHAR) personality,u.timezone FROM pet p JOIN pet_state s ON s.pet_id=p.id JOIN `user` u ON u.id=p.user_id WHERE p.pet_no=? AND p.status=1",(rs,n)->new Pet(rs.getLong(1),rs.getLong(2),rs.getString(3),rs.getString(4),rs.getString(5)),no).stream().findFirst().orElseThrow(()->new ApiException(HttpStatus.NOT_FOUND,"宠物不存在"));}
     private LocalDateTime now(Pet pet){return clock.now(zone(pet.timezone()));} private ZoneId zone(String value){try{return ZoneId.of(value);}catch(Exception e){return ZoneId.of("Asia/Shanghai");}} private LocalDateTime time(Timestamp value){return value==null?null:value.toLocalDateTime();}
     private String normalizeRegion(String value){String result=value==null?"":value.trim().toUpperCase(Locale.ROOT);if(!SUPPORTED_REGIONS.contains(result))throw new ApiException(HttpStatus.BAD_REQUEST,"当前互动场景不支持这个区域");return result;} private String normalizeGesture(String value){String result=value==null?"TAP":value.trim().toUpperCase(Locale.ROOT);if(!List.of("TAP","LONG_PRESS","STROKE").contains(result))throw new ApiException(HttpStatus.BAD_REQUEST,"不支持这个互动方式");return result;}
-    private int baseAffinity(String personality,String region){return switch(personality){case "CLINGY"->"HEAD".equals(region)?72:64;case "INDEPENDENT"->"CHEEK".equals(region)?65:48;default->"HEAD".equals(region)?64:61;};} private String personalityCode(String raw){return raw!=null&&raw.contains("ATTACHMENT")&&raw.contains("70")?"CLINGY":raw!=null&&raw.contains("CURIOSITY")&&raw.contains("70")?"INDEPENDENT":"GENTLE";} private String regionText(String value){return "HEAD".equals(value)?"头顶":"脸颊";} private String reactionText(String code,String name){return switch(code){case "PLEASED"->name+"舒服地眯起眼睛。";case "SENSITIVE"->name+"轻轻偏了偏头，想慢一点。";case "COOLDOWN"->name+"刚刚回应过啦，先让它缓一缓。";default->name+"注意到了你的触碰。";};} private String animation(String code){return "PLEASED".equals(code)?"HAPPY":"SENSITIVE".equals(code)?"WATCHING":"IDLE";}
+    private int baseAffinity(String personality,String region){return switch(personality){case "CLINGY"->"HEAD".equals(region)?72:64;case "INDEPENDENT"->"CHEEK".equals(region)?65:48;default->"HEAD".equals(region)?64:61;};} private String personalityCode(String raw){return raw!=null&&raw.contains("ATTACHMENT")&&raw.contains("70")?"CLINGY":raw!=null&&raw.contains("CURIOSITY")&&raw.contains("70")?"INDEPENDENT":"GENTLE";} private static String regionText(String value){return "HEAD".equals(value)?"头顶":"脸颊";} private String reactionText(String code,String name){return switch(code){case "PLEASED"->name+"舒服地眯起眼睛。";case "SENSITIVE"->name+"轻轻偏了偏头，想慢一点。";case "COOLDOWN"->name+"刚刚回应过啦，先让它缓一缓。";default->name+"注意到了你的触碰。";};} private String animation(String code){return "PLEASED".equals(code)?"HAPPY":"SENSITIVE".equals(code)?"WATCHING":"IDLE";}
     private long openSession(long petId){Long id=jdbc.query("SELECT id FROM pet_chat_session WHERE pet_id=? AND ended_at IS NULL ORDER BY id DESC LIMIT 1",(rs,n)->rs.getLong(1),petId).stream().findFirst().orElse(null);if(id!=null)return id;String no="CHAT_"+UUID.randomUUID().toString().replace("-","").substring(0,16);jdbc.update("INSERT INTO pet_chat_session(pet_id,session_no) VALUES (?,?)",petId,no);return jdbc.queryForObject("SELECT id FROM pet_chat_session WHERE session_no=?",Long.class,no);}
     public record MemoryView(long memoryId,String group,String content,String status,boolean confirmed,boolean important,LocalDateTime createdAt,LocalDateTime updatedAt,int version,String rawContent) {}
     public record TouchRegion(String region,int baseAffinity,int learnedAffinity,int effectiveAffinity,int interactionCount,String habitStage) {}

@@ -214,6 +214,7 @@ class PendingDecisionView {
     this.content,
     this.deadlineAt,
     this.quickReplies = const [],
+    this.consumedQuestionKeys = const [],
   });
 
   factory PendingDecisionView.fromJson(Json json) => PendingDecisionView(
@@ -228,6 +229,7 @@ class PendingDecisionView {
         .map(QuickReplyView.fromJson)
         .where((item) => item.text.isNotEmpty)
         .toList(),
+    consumedQuestionKeys: _stringList(json['consumedQuestionKeys']),
   );
 
   final int? eventRecordId;
@@ -236,6 +238,7 @@ class PendingDecisionView {
   final String? content;
   final DateTime? deadlineAt;
   final List<QuickReplyView> quickReplies;
+  final List<String> consumedQuestionKeys;
 }
 
 class ProactiveMessageView {
@@ -284,6 +287,8 @@ enum ProactiveNavigationType {
   sharedMemory,
   chatMessage,
   interaction,
+  petPreferences,
+  relationshipGrowth,
   none,
 }
 
@@ -304,6 +309,8 @@ class ProactiveNavigationTargetView {
           'SHARED_MEMORY' => ProactiveNavigationType.sharedMemory,
           'CHAT_MESSAGE' => ProactiveNavigationType.chatMessage,
           'INTERACTION' => ProactiveNavigationType.interaction,
+          'PET_PREFERENCES' => ProactiveNavigationType.petPreferences,
+          'RELATIONSHIP_GROWTH' => ProactiveNavigationType.relationshipGrowth,
           _ => ProactiveNavigationType.none,
         },
         eventRecordId: json['eventRecordId'] == null
@@ -325,6 +332,8 @@ class ProactiveNavigationTargetView {
     ProactiveNavigationType.sharedMemory => memoryId != null,
     ProactiveNavigationType.chatMessage ||
     ProactiveNavigationType.interaction ||
+    ProactiveNavigationType.petPreferences ||
+    ProactiveNavigationType.relationshipGrowth ||
     ProactiveNavigationType.none => false,
   };
 }
@@ -403,7 +412,7 @@ class PetStateView {
     'OUTING' ||
     'EXPLORING' ||
     'NORMAL_OUTING' => '$naturalLocation · $naturalAction',
-    'PREPARING_OUTING' => '在$naturalLocation考虑要不要外出',
+    'PREPARING_OUTING' => '$naturalLocation · $naturalAction',
     'HOME_IDLE_AFTER_EVENT' => '已经回到$naturalLocation',
     'RESTING' => '在$naturalLocation休息',
     _ => '$naturalLocation · $naturalAction',
@@ -414,7 +423,7 @@ class PetStateView {
     if (serverTitle != null && serverTitle.isNotEmpty) return serverTitle;
     return switch (status) {
       'OUTING' || 'EXPLORING' || 'NORMAL_OUTING' => '正在外出',
-      'PREPARING_OUTING' => '它想听听你的建议',
+      'PREPARING_OUTING' => '在$naturalLocation陪着你',
       'HOME_IDLE_AFTER_EVENT' => '已经回家',
       'RESTING' => '安静休息',
       _ => '在$naturalLocation陪着你',
@@ -445,16 +454,20 @@ class HomeInsightView {
     required this.title,
     required this.text,
     required this.targetType,
+    this.sourceType,
+    this.sourceId,
     this.targetId,
     this.occurredAt,
   });
 
   factory HomeInsightView.fromJson(Json json) => HomeInsightView(
     id: _integer(json, 'id'),
-    type: _string(json, 'type') ?? '',
+    type: _string(json, 'insightType') ?? _string(json, 'type') ?? '',
     title: _string(json, 'title') ?? '',
     text: _string(json, 'text') ?? '',
     targetType: _string(json, 'targetType') ?? '',
+    sourceType: _string(json, 'sourceType'),
+    sourceId: json['sourceId'] == null ? null : _integer(json, 'sourceId'),
     targetId: json['targetId'] == null ? null : _integer(json, 'targetId'),
     occurredAt: _dateTime(json, 'occurredAt'),
   );
@@ -464,6 +477,8 @@ class HomeInsightView {
   final String title;
   final String text;
   final String targetType;
+  final String? sourceType;
+  final int? sourceId;
   final int? targetId;
   final DateTime? occurredAt;
 }
@@ -1195,6 +1210,9 @@ class ChatMessageView {
     this.memoryId,
     this.optionCode,
     this.navigationTarget,
+    this.insightType,
+    this.insightSourceType,
+    this.insightSourceId,
   });
 
   factory ChatMessageView.fromJson(Json json) {
@@ -1211,6 +1229,11 @@ class ChatMessageView {
               _json(json['navigationTarget']),
             )
           : null,
+      insightType: _string(json, 'insightType'),
+      insightSourceType: _string(json, 'sourceType'),
+      insightSourceId: json['sourceId'] == null
+          ? null
+          : _integer(json, 'sourceId'),
       deliveryStatus: role == ChatRole.user
           ? ChatMessageDeliveryStatus.sent
           : null,
@@ -1235,6 +1258,9 @@ class ChatMessageView {
   final int? memoryId;
   final String? optionCode;
   final ProactiveNavigationTargetView? navigationTarget;
+  final String? insightType;
+  final String? insightSourceType;
+  final int? insightSourceId;
 
   int? get serverMessageId => messageId;
   String? get clientRequestId => requestId;
@@ -1244,11 +1270,25 @@ class ChatMessageView {
   bool get isSystem => role == ChatRole.system;
   bool get isStory =>
       isPet &&
+      (insightType == 'STORY_EVENT' ||
+          const {
+            'STORY_EVENT',
+            'EVENT_PROPOSAL',
+            'EVENT_RETURN',
+          }.contains(messageType));
+  bool get isInsight =>
+      isPet &&
       const {
-        'PROACTIVE',
-        'EVENT_PROPOSAL',
-        'EVENT_RETURN',
-      }.contains(messageType);
+        'PET_PREFERENCE',
+        'INTERACTION_HABIT',
+        'RELATIONSHIP_CHANGE',
+      }.contains(insightType ?? messageType);
+  String? get insightLabel => switch (insightType ?? messageType) {
+    'PET_PREFERENCE' => '它形成了新的喜好',
+    'INTERACTION_HABIT' => '你们形成了新的互动习惯',
+    'RELATIONSHIP_CHANGE' => '你们之间有了点变化',
+    _ => null,
+  };
   bool get retryableFailure =>
       isUser &&
       deliveryStatus == ChatMessageDeliveryStatus.failed &&
@@ -1283,6 +1323,9 @@ class ChatMessageView {
     memoryId: memoryId,
     optionCode: optionCode,
     navigationTarget: navigationTarget,
+    insightType: insightType,
+    insightSourceType: insightSourceType,
+    insightSourceId: insightSourceId,
   );
 
   String get stableKey {

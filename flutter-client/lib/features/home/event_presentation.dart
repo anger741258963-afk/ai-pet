@@ -16,12 +16,41 @@ class QuickQuestionPresentation {
     required this.sourceType,
     this.sourceId,
     this.eventRecordId,
+    this.semanticKey,
   });
 
   final String label;
   final String sourceType;
   final String? sourceId;
   final int? eventRecordId;
+  final String? semanticKey;
+}
+
+String eventQuestionSemanticKey(String raw) {
+  final value = raw.toLowerCase().replaceAll(RegExp(r'[\s，。！？、,.!?]'), '');
+  if (value.contains('安全吗') ||
+      value.contains('安不安全') ||
+      value.contains('是否安全') ||
+      value.contains('有没有危险') ||
+      value.contains('有危险吗') ||
+      value.contains('会不会危险') ||
+      value.contains('危险吗')) {
+    return 'EVENT_SAFETY';
+  }
+  if ((value.contains('什么时候') ||
+          value.contains('何时') ||
+          value.contains('几点')) &&
+      (value.contains('出发') || value.contains('去') || value.contains('走'))) {
+    return 'EVENT_DEPARTURE_TIME';
+  }
+  if ((value.contains('为什么') || value.contains('什么原因')) &&
+      (value.contains('去') ||
+          value.contains('出发') ||
+          value.contains('树林') ||
+          value.contains('离开'))) {
+    return 'EVENT_REASON';
+  }
+  return value;
 }
 
 class EventPresentation {

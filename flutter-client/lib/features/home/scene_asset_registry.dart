@@ -10,6 +10,8 @@ class SceneSpec {
     required this.assetPath,
     required this.petAnchor,
     required this.petWidthFactor,
+    required this.dogVisibleHeightFactor,
+    required this.catVisibleHeightFactor,
     required this.speechBubbleAnchor,
     required this.statusAnchor,
     this.backgroundAlignment = Alignment.center,
@@ -21,6 +23,11 @@ class SceneSpec {
   final Alignment backgroundAlignment;
   final Alignment petAnchor;
   final double petWidthFactor;
+
+  /// Visible pet height as a fraction of the 3:2 scene stage height. Bounds
+  /// are species-specific because both V2 references retain transparent edges.
+  final double dogVisibleHeightFactor;
+  final double catVisibleHeightFactor;
   final Alignment speechBubbleAnchor;
   final Alignment statusAnchor;
 
@@ -85,30 +92,40 @@ abstract final class SceneAssetRegistry {
       'lake_house_morning',
       const Alignment(-.02, .18),
       const Alignment(.98, -.90),
+      dogVisibleHeightFactor: .56,
+      catVisibleHeightFactor: .55,
       petVisualOffset: const Offset(0, .01),
     ),
     (SceneFamily.lakeHouse, SceneTimePeriod.day): _scene(
       'lake_house_day',
       const Alignment(.00, .20),
       const Alignment(.98, -.90),
+      dogVisibleHeightFactor: .56,
+      catVisibleHeightFactor: .55,
       petVisualOffset: const Offset(0, .01),
     ),
     (SceneFamily.lakeHouse, SceneTimePeriod.sunset): _scene(
       'lake_house_sunset',
       const Alignment(.04, .21),
       const Alignment(.98, -.90),
+      dogVisibleHeightFactor: .55,
+      catVisibleHeightFactor: .54,
       petVisualOffset: const Offset(0, .01),
     ),
     (SceneFamily.lakeHouse, SceneTimePeriod.night): _scene(
       'lake_house_night',
       const Alignment(.02, .21),
       const Alignment(.98, -.90),
+      dogVisibleHeightFactor: .55,
+      catVisibleHeightFactor: .54,
       petVisualOffset: const Offset(0, .01),
     ),
     (SceneFamily.mistForest, SceneTimePeriod.morning): _scene(
       'mist_forest_morning',
       const Alignment(-.08, .22),
       const Alignment(.98, -.90),
+      dogVisibleHeightFactor: .56,
+      catVisibleHeightFactor: .54,
       petWidthFactor: .516,
       petVisualScale: .98,
       petVisualOffset: const Offset(0, .015),
@@ -117,6 +134,8 @@ abstract final class SceneAssetRegistry {
       'mist_forest_day',
       const Alignment(-.06, .23),
       const Alignment(.98, -.90),
+      dogVisibleHeightFactor: .56,
+      catVisibleHeightFactor: .54,
       petWidthFactor: .516,
       petVisualScale: .98,
       petVisualOffset: const Offset(0, .015),
@@ -125,6 +144,8 @@ abstract final class SceneAssetRegistry {
       'mist_forest_sunset',
       const Alignment(-.04, .24),
       const Alignment(.98, -.90),
+      dogVisibleHeightFactor: .57,
+      catVisibleHeightFactor: .55,
       petWidthFactor: .516,
       petVisualScale: .98,
       petVisualOffset: const Offset(0, .015),
@@ -133,6 +154,8 @@ abstract final class SceneAssetRegistry {
       'mist_forest_night',
       const Alignment(-.05, .24),
       const Alignment(.98, -.90),
+      dogVisibleHeightFactor: .56,
+      catVisibleHeightFactor: .54,
       petWidthFactor: .516,
       petVisualScale: .98,
       petVisualOffset: const Offset(0, .015),
@@ -141,6 +164,8 @@ abstract final class SceneAssetRegistry {
       'sleep_corner_morning',
       const Alignment(.08, .30),
       const Alignment(-.90, -.82),
+      dogVisibleHeightFactor: .50,
+      catVisibleHeightFactor: .48,
       petWidthFactor: .451,
       petVisualScale: .94,
       petVisualOffset: const Offset(0, .04),
@@ -149,6 +174,8 @@ abstract final class SceneAssetRegistry {
       'sleep_corner_day',
       const Alignment(.08, .30),
       const Alignment(-.90, -.82),
+      dogVisibleHeightFactor: .50,
+      catVisibleHeightFactor: .48,
       petWidthFactor: .451,
       petVisualScale: .94,
       petVisualOffset: const Offset(0, .04),
@@ -157,6 +184,8 @@ abstract final class SceneAssetRegistry {
       'sleep_corner_sunset',
       const Alignment(.08, .30),
       const Alignment(-.90, -.82),
+      dogVisibleHeightFactor: .50,
+      catVisibleHeightFactor: .48,
       petWidthFactor: .451,
       petVisualScale: .94,
       petVisualOffset: const Offset(0, .04),
@@ -165,6 +194,8 @@ abstract final class SceneAssetRegistry {
       'sleep_corner_night',
       const Alignment(.08, .31),
       const Alignment(-.90, -.82),
+      dogVisibleHeightFactor: .51,
+      catVisibleHeightFactor: .49,
       petWidthFactor: .451,
       petVisualScale: .94,
       petVisualOffset: const Offset(0, .04),
@@ -176,12 +207,16 @@ abstract final class SceneAssetRegistry {
     Alignment pet,
     Alignment speech, {
     double petWidthFactor = .548,
+    double dogVisibleHeightFactor = .54,
+    double catVisibleHeightFactor = .53,
     double petVisualScale = 1,
     Offset petVisualOffset = Offset.zero,
   }) => SceneSpec(
     assetPath: 'assets/backgrounds/scenes/$name.webp',
     petAnchor: pet,
     petWidthFactor: petWidthFactor,
+    dogVisibleHeightFactor: dogVisibleHeightFactor,
+    catVisibleHeightFactor: catVisibleHeightFactor,
     speechBubbleAnchor: speech,
     statusAnchor: const Alignment(0, .96),
     petVisualScale: petVisualScale,

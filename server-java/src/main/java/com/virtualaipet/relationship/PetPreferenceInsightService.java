@@ -98,7 +98,10 @@ public class PetPreferenceInsightService {
             petId, region).stream().findFirst().orElse(null);
         if (evidence == null || !"PREFERRED".equals(evidence.stage())
             || evidence.affinity() < 58 || evidence.positiveCount() < MIN_POSITIVE_EVIDENCE) return;
-        createPreferenceMilestone(petId, "TOUCH", region, null, now);
+        // pet_touch_preference has a composite (pet_id, region_code) key. The
+        // owning pet id is therefore the stable numeric source id exposed by
+        // the DTO; the region remains the canonical subject of this fact.
+        createPreferenceMilestone(petId, "TOUCH", region, petId, now);
     }
 
     @Transactional
@@ -151,7 +154,8 @@ public class PetPreferenceInsightService {
         ensureCompanionMilestones(petNo);
         Pet pet = pet(petNo);
         return jdbc.query("""
-            SELECT id,milestone_type,title,display_text,target_type,target_id,occurred_at
+            SELECT id,pet_id,milestone_type,title,display_text,source_type,source_id,
+                   target_type,target_id,occurred_at
             FROM pet_relationship_milestone
             WHERE pet_id=? AND seen_at IS NULL
             ORDER BY CASE milestone_type
@@ -160,9 +164,11 @@ public class PetPreferenceInsightService {
                 WHEN 'FIRST_STABLE_INTERACTION_HABIT' THEN 200
                 ELSE 100 END DESC,
               occurred_at DESC,id DESC LIMIT 1
-            """, (rs, row) -> new InsightView(rs.getLong(1), insightType(rs.getString(2)),
-            rs.getString(3), rs.getString(4), rs.getString(5), rs.getObject(6, Long.class),
-            rs.getTimestamp(7).toLocalDateTime()), pet.id()).stream().findFirst().orElse(null);
+            """, (rs, row) -> insightView(rs.getLong("id"), rs.getLong("pet_id"),
+            rs.getString("milestone_type"), rs.getString("title"), rs.getString("display_text"),
+            rs.getString("source_type"), rs.getObject("source_id", Long.class),
+            rs.getString("target_type"), rs.getObject("target_id", Long.class),
+            rs.getTimestamp("occurred_at").toLocalDateTime()), pet.id()).stream().findFirst().orElse(null);
     }
 
     @Transactional
@@ -231,12 +237,14 @@ public class PetPreferenceInsightService {
                                            Long sourceId, LocalDateTime now) {
         String key = "PET_PREF:" + petId + ":" + dimension + ":" + subject + ":LIKE";
         String petName = petName(petId);
+        String sourceType = "TOUCH".equals(normalize(dimension))
+            ? "PET_TOUCH_PREFERENCE" : "PET_SELF_PREFERENCE";
         jdbc.update("""
             INSERT IGNORE INTO pet_relationship_milestone
               (pet_id,milestone_type,title,display_text,occurred_at,source_type,source_id,target_type,dedup_key)
             VALUES (?,'FIRST_STABLE_PREFERENCE',?,?,?,?,?,'PET_PREFERENCES',?)
             """, petId, "关于" + petName + "的新发现",
-            preferenceInsightText(subject), now, dimension, sourceId, key);
+            preferenceInsightText(subject), now, sourceType, sourceId, key);
         fillTargetId(key);
     }
 
@@ -245,10 +253,10 @@ public class PetPreferenceInsightService {
         LocalDateTime occurredAt = pet.birthAt().plusDays(days - 1L);
         jdbc.update("""
             INSERT IGNORE INTO pet_relationship_milestone
-              (pet_id,milestone_type,title,display_text,occurred_at,source_type,target_type,dedup_key)
-            VALUES (?,?,?,?,?,'ADOPTION','RELATIONSHIP_GROWTH',?)
+              (pet_id,milestone_type,title,display_text,occurred_at,source_type,source_id,target_type,dedup_key)
+            VALUES (?,?,?,?,?,'ADOPTION',?,'RELATIONSHIP_GROWTH',?)
             """, pet.id(), "TOGETHER_" + days + "_DAYS", "你们之间有了点变化",
-            "你们已经一起生活 " + days + " 天了。", occurredAt, key);
+            "你们已经一起生活 " + days + " 天了。", occurredAt, pet.id(), key);
         fillTargetId(key);
     }
 
@@ -258,11 +266,14 @@ public class PetPreferenceInsightService {
 
     private InsightView insight(long petId, long id) {
         return jdbc.query("""
-            SELECT id,milestone_type,title,display_text,target_type,target_id,occurred_at
+            SELECT id,pet_id,milestone_type,title,display_text,source_type,source_id,
+                   target_type,target_id,occurred_at
             FROM pet_relationship_milestone WHERE pet_id=? AND id=?
-            """, (rs, row) -> new InsightView(rs.getLong(1), insightType(rs.getString(2)), rs.getString(3),
-            rs.getString(4), rs.getString(5), rs.getObject(6, Long.class),
-            rs.getTimestamp(7).toLocalDateTime()), petId, id).stream().findFirst()
+            """, (rs, row) -> insightView(rs.getLong("id"), rs.getLong("pet_id"),
+            rs.getString("milestone_type"), rs.getString("title"), rs.getString("display_text"),
+            rs.getString("source_type"), rs.getObject("source_id", Long.class),
+            rs.getString("target_type"), rs.getObject("target_id", Long.class),
+            rs.getTimestamp("occurred_at").toLocalDateTime()), petId, id).stream().findFirst()
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "这条关系变化不存在"));
     }
 
@@ -309,10 +320,37 @@ public class PetPreferenceInsightService {
         };
     }
 
-    private static String insightType(String milestoneType) {
-        return "FIRST_STABLE_PREFERENCE".equals(milestoneType)
-            || "FIRST_STABLE_INTERACTION_HABIT".equals(milestoneType)
-            ? "PET_PREFERENCE_DISCOVERED" : "RELATIONSHIP_CHANGED";
+    static String insightType(String milestoneType) {
+        return switch (normalize(milestoneType)) {
+            case "FIRST_STABLE_PREFERENCE" -> "PET_PREFERENCE";
+            case "FIRST_STABLE_INTERACTION_HABIT" -> "INTERACTION_HABIT";
+            case "STORY_EVENT" -> "STORY_EVENT";
+            default -> "RELATIONSHIP_CHANGE";
+        };
+    }
+
+    private static InsightView insightView(long id, long petId, String milestoneType,
+                                           String title, String text, String storedSourceType,
+                                           Long storedSourceId, String targetType, Long targetId,
+                                           LocalDateTime occurredAt) {
+        String type = insightType(milestoneType);
+        String sourceType = switch (type) {
+            case "PET_PREFERENCE" -> switch (normalize(storedSourceType)) {
+                case "TOUCH" -> "PET_TOUCH_PREFERENCE";
+                case "CARE_ACTION" -> "PET_SELF_PREFERENCE";
+                default -> storedSourceType;
+            };
+            case "INTERACTION_HABIT" -> "PET_MEMORY";
+            case "RELATIONSHIP_CHANGE" -> "PET_RELATIONSHIP_STATE";
+            case "STORY_EVENT" -> "PET_EVENT_RECORD";
+            default -> storedSourceType;
+        };
+        Long sourceId = switch (type) {
+            case "RELATIONSHIP_CHANGE" -> petId;
+            default -> storedSourceId;
+        };
+        return new InsightView(id, type, sourceType, sourceId, title, text, targetType,
+            targetId, occurredAt);
     }
 
     private static String normalize(String value) {
@@ -326,8 +364,9 @@ public class PetPreferenceInsightService {
     }
 
     public record PreferenceView(Long id, String level, String text) {}
-    public record InsightView(long id, String type, String title, String text, String targetType,
-                              Long targetId, LocalDateTime occurredAt) {}
+    public record InsightView(long id, String insightType, String sourceType, Long sourceId,
+                              String title, String text, String targetType, Long targetId,
+                              LocalDateTime occurredAt) {}
     private record Evidence(int count, int periods, LocalDateTime firstAt, LocalDateTime lastAt) {}
     private record Preference(long id, String level, LocalDateTime revealedAt) {}
     private record TouchEvidence(String stage, int affinity, int positiveCount) {}

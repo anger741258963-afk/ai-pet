@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:virtual_ai_pet/features/chat/chat_presentation.dart';
+import 'package:virtual_ai_pet/features/home/event_presentation.dart';
 import 'package:virtual_ai_pet/features/home/home_state.dart';
 import 'package:virtual_ai_pet/models/api_models.dart';
 
@@ -35,6 +36,25 @@ void main() {
     expect(result.map((item) => item.sourceType), {'EVENT_QUICK_QUESTION'});
     expect(result.map((item) => item.sourceId), {'11'});
     expect(result.map((item) => item.eventRecordId), {11});
+    expect(result.map((item) => item.semanticKey), {
+      'EVENT_REASON',
+      'EVENT_DEPARTURE_TIME',
+    });
+  });
+
+  test('server-consumed event key is removed across chat and home refresh', () {
+    final result = resolver.questionItems(
+      _snapshot(withEvent: true, consumedQuestionKeys: const ['EVENT_REASON']),
+      const [],
+    );
+
+    expect(result.map((item) => item.label), isNot(contains('为什么想去树林附近？')));
+    expect(result.map((item) => item.label), contains('你准备什么时候出发？'));
+  });
+
+  test('equivalent manual safety questions use one semantic key', () {
+    expect(eventQuestionSemanticKey('那道蓝色微光安全吗？'), 'EVENT_SAFETY');
+    expect(eventQuestionSemanticKey('那边会不会危险'), 'EVENT_SAFETY');
   });
 
   test('completed event binds only the event question, never current mood', () {
@@ -56,6 +76,13 @@ void main() {
 
     expect(result, isNot(contains('你现在在哪里？')));
     expect(result, contains('今天有没有什么想告诉我的？'));
+  });
+
+  test('high-value insight replaces the repetitive generic question', () {
+    final result = resolver.questions(_insightSnapshot(), const []);
+
+    expect(result, contains('你现在心情怎么样？'));
+    expect(result, isNot(contains('今天有没有什么想告诉我的？')));
   });
 
   test('same role and message type within five minutes form a group', () {
@@ -118,7 +145,10 @@ void main() {
   );
 }
 
-PetSnapshot _snapshot({bool withEvent = false}) => PetSnapshot(
+PetSnapshot _snapshot({
+  bool withEvent = false,
+  List<String> consumedQuestionKeys = const [],
+}) => PetSnapshot(
   source: PetStateView(
     petNo: 'PET_001',
     location: 'LAKE_HOUSE',
@@ -127,9 +157,10 @@ PetSnapshot _snapshot({bool withEvent = false}) => PetSnapshot(
     energy: 70,
     mood: 65,
     pendingDecision: withEvent
-        ? const PendingDecisionView(
+        ? PendingDecisionView(
             eventRecordId: 11,
             content: '我想去树林附近看看，你觉得呢？',
+            consumedQuestionKeys: consumedQuestionKeys,
           )
         : null,
   ),
@@ -157,6 +188,27 @@ PetSnapshot _completedSnapshot() => PetSnapshot(
   ),
   petName: '栗子',
   updatedAt: DateTime(2026, 7, 18),
+  revision: 1,
+);
+
+PetSnapshot _insightSnapshot() => PetSnapshot(
+  source: const PetStateView(
+    petNo: 'PET_001',
+    location: 'LAKE_HOUSE',
+    action: 'SIT',
+    status: 'HOME_IDLE',
+    energy: 70,
+    mood: 65,
+    latestInsight: HomeInsightView(
+      id: 21,
+      type: 'PET_PREFERENCE',
+      title: '关于栗子的新发现',
+      text: '它开始喜欢你摸摸它的头顶了。',
+      targetType: 'PET_PREFERENCES',
+    ),
+  ),
+  petName: '栗子',
+  updatedAt: DateTime(2026, 8, 11),
   revision: 1,
 );
 

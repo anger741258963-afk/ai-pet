@@ -319,7 +319,7 @@ public class GenericStoryEngine {
                 "WAITING_USER_CHOICE".equals(status) ? expectedEndAt : null, bindInstanceJson(definition, phase), key);
         } catch (DuplicateKeyException ignored) { return; }
         Event event = eventByKey(key);
-        if (D01.equals(definition.storyCode())) updateState(context.petId(), "PREPARING_OUTING", "LAKE_HOUSE", "IDLE", now, expectedEndAt, 0, 0);
+        if (D01.equals(definition.storyCode())) updateState(context.petId(), "RESTING", "LAKE_HOUSE", "IDLE", now, expectedEndAt, 0, 0);
         if (D02.equals(definition.storyCode())) {
             updateState(context.petId(), "OUTING", "MIST_FOREST_EDGE", "WALK", now, expectedEndAt, 0, 0);
             proactive(context.petId(), event, "D02_DISCOVERY_DEPARTURE", "DOG".equals(context.species())
@@ -343,7 +343,7 @@ public class GenericStoryEngine {
         patch.put("facts", List.of("DISCOVERED_XIAOLING", "XIAOLING_WING_INJURED", "XIAOLING_AFRAID", "XIAOLING_AT_FOREST_EDGE"));
         if (jdbc.update("UPDATE pet_event_record SET status='WAITING_USER_CHOICE',choice_deadline_at=?,structured_result_json=JSON_MERGE_PATCH(structured_result_json,CAST(? AS JSON)) WHERE id=? AND status='EXECUTING'",
             now.plusHours(4), write(patch), event.id()) != 1) return;
-        updateState(context.petId(), "PREPARING_OUTING", "LAKE_HOUSE", "IDLE", now, now.plusHours(4), 0, 0);
+        updateState(context.petId(), "RESTING", "LAKE_HOUSE", "IDLE", now, now.plusHours(4), 0, 0);
         proactive(context.petId(), event, "D02_DISCOVERY_RETURN", "DOG".equals(context.species())
             ? "我回来了！我在小脚印附近发现了一只小鸟。它一边翅膀看起来受伤了，也很怕我靠近。你觉得我应该怎么办？"
             : "我回来了。\n\n我在小脚印附近发现了一只小鸟。它的一边翅膀看起来受伤了，也很怕我靠近。\n\n我暂时没有碰它。你觉得我接下来应该怎么办？", "D02_DISCOVERY_RETURN", now);

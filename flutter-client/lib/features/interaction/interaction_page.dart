@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../pet/visual/dog_visual_state.dart';
+import '../../pet/visual/cat_visual_state.dart';
 import '../auth/auth_state.dart';
 import '../home/pet_state.dart';
 import '../home/home_state.dart';
@@ -29,15 +33,18 @@ class InteractionPage extends StatefulWidget {
 }
 
 class _InteractionPageState extends State<InteractionPage> {
-  String feedback = '轻轻摸摸它的头顶或脸颊，它会告诉你感受。';
-  PetAnimationController? visualController;
+  String feedback = '轻轻摸摸它的头顶或脸颊，看看它会有什么反应。';
   bool submitting = false;
   Offset? panStart;
+  DogVisualState? _dogReactionState;
+  DogReactionIntensity _dogReactionIntensity = DogReactionIntensity.fresh;
+  CatVisualState? _catReactionState;
+  CatReactionIntensity _catReactionIntensity = CatReactionIntensity.fresh;
+  Timer? _reactionTimer;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    visualController ??= context.read<PetAnimationController>();
     final petNo = context.read<AuthState>().petNo;
     final relation = context.read<RelationshipState>();
     if (petNo != null &&
@@ -67,9 +74,16 @@ class _InteractionPageState extends State<InteractionPage> {
           actionType: 'TOUCH_$region',
         );
         if (!mounted) return;
-        _play(result.effective ? 'HAPPY' : 'IDLE');
+        _showDogReaction(
+          region,
+          accepted: result.effective,
+          repeatStage: result.repeatStage,
+        );
         setState(() => feedback = result.responseText);
-        await context.read<RelationshipState>().loadTouchProfile(petNo);
+        await Future.wait<void>([
+          context.read<HomeState>().refresh(petNo),
+          context.read<RelationshipState>().loadTouchProfile(petNo),
+        ]);
         return;
       }
       final result = await context.read<RelationshipState>().touch(
@@ -79,7 +93,11 @@ class _InteractionPageState extends State<InteractionPage> {
         durationMs: durationMs,
       );
       if (!mounted) return;
-      _play(result.animationState);
+      _showDogReaction(
+        region,
+        accepted: result.accepted,
+        curious: result.animationState == 'WATCHING',
+      );
       setState(() => feedback = result.reactionText);
       await context.read<RelationshipState>().loadTouchProfile(petNo);
     } catch (_) {
@@ -89,20 +107,43 @@ class _InteractionPageState extends State<InteractionPage> {
     }
   }
 
-  void _play(String state) {
-    switch (state) {
-      case 'HAPPY':
-        visualController?.showHappy();
-      case 'WATCHING':
-        visualController?.showWatchingUser();
-      default:
-        visualController?.showIdle();
-    }
+  void _showDogReaction(
+    String region, {
+    required bool accepted,
+    String? repeatStage,
+    bool curious = false,
+  }) {
+    _reactionTimer?.cancel();
+    setState(() {
+      _dogReactionIntensity = DogVisualStateResolver.intensity(repeatStage);
+      _catReactionIntensity = CatVisualStateResolver.intensity(repeatStage);
+      _dogReactionState = accepted
+          ? region == 'CHEEK'
+                ? DogVisualState.cheekTouch
+                : DogVisualState.headTouch
+          : curious
+          ? DogVisualState.curious
+          : null;
+      _catReactionState = accepted
+          ? region == 'CHEEK'
+                ? CatVisualState.cheekTouch
+                : CatVisualState.headTouch
+          : curious
+          ? CatVisualState.curious
+          : null;
+    });
+    _reactionTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (!mounted) return;
+      setState(() {
+        _dogReactionState = null;
+        _catReactionState = null;
+      });
+    });
   }
 
   @override
   void dispose() {
-    visualController?.showIdle();
+    _reactionTimer?.cancel();
     super.dispose();
   }
 
@@ -110,120 +151,148 @@ class _InteractionPageState extends State<InteractionPage> {
   Widget build(BuildContext context) {
     final petName = context.watch<PetState>().pet?.name ?? '它';
     final profile = context.watch<RelationshipState>().touchProfile;
+    final petState = context.watch<HomeState>().snapshot?.source;
+    final baseDogState = petState == null
+        ? DogVisualState.neutral
+        : DogVisualStateResolver.resolve(
+            behavior: petState.action,
+            status: petState.status,
+            mood: petState.mood,
+          );
+    final baseCatState = petState == null
+        ? CatVisualState.neutral
+        : CatVisualStateResolver.resolve(
+            behavior: petState.action,
+            status: petState.status,
+            mood: petState.mood,
+          );
     final supported =
         profile?.regions.map((item) => item.region).toSet() ??
         const {'HEAD', 'CHEEK'};
     return SecondaryPageScaffold(
       title: '和$petName互动',
       fallbackLocation: '/home',
-      body: Column(
-        key: const Key('interaction-page'),
-        children: [
-          Expanded(
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                const Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [AppColors.lilac, AppColors.cream],
-                      ),
-                    ),
-                  ),
-                ),
-                SizedBox(
-                  width: 330,
-                  height: 330,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTapUp: (details) {
-                      final region = interactionHitRegionForPoint(
-                        details.localPosition,
-                        const Size(330, 330),
-                      );
-                      if (region != null) {
-                        _touch(region, 'TAP');
-                      }
-                    },
-                    onLongPressStart: (details) {
-                      final region = interactionHitRegionForPoint(
-                        details.localPosition,
-                        const Size(330, 330),
-                      );
-                      if (region != null) {
-                        _touch(region, 'LONG_PRESS', durationMs: 900);
-                      }
-                    },
-                    onPanStart: (details) => panStart = details.localPosition,
-                    onPanEnd: (details) {
-                      final start = panStart;
-                      panStart = null;
-                      if (start == null ||
-                          details.velocity.pixelsPerSecond.distance < 24) {
-                        return;
-                      }
-                      final region = interactionHitRegionForPoint(
-                        start,
-                        const Size(330, 330),
-                      );
-                      if (region != null) {
-                        _touch(region, 'STROKE', durationMs: 700);
-                      }
-                    },
-                    child: const PetAnimatedView(size: 330, showFrame: false),
-                  ),
-                ),
-                Positioned(
-                  top: AppSpacing.lg,
-                  left: AppSpacing.page,
-                  right: AppSpacing.page,
-                  child: PetStatusChip(
-                    label: feedback,
-                    icon: Icons.touch_app_outlined,
-                  ),
-                ),
-                if (submitting)
-                  const Center(child: CircularProgressIndicator()),
-              ],
-            ),
-          ),
-          Container(
-            color: AppColors.paper,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final petSize = (constraints.maxWidth - AppSpacing.page * 2)
+              .clamp(240.0, 330.0)
+              .toDouble();
+          final canvasSize = Size.square(petSize);
+          return SingleChildScrollView(
+            key: const Key('interaction-page'),
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.page,
               AppSpacing.md,
               AppSpacing.page,
               AppSpacing.lg,
             ),
-            child: SafeArea(
-              top: false,
-              child: Wrap(
-                alignment: WrapAlignment.center,
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  if (supported.contains('HEAD'))
-                    _Action(
-                      label: '摸摸头顶',
-                      icon: Icons.touch_app_outlined,
-                      onTap: submitting
-                          ? null
-                          : () => _touch('HEAD', 'STROKE', durationMs: 700),
-                    ),
-                  if (supported.contains('CHEEK'))
-                    _Action(
-                      label: '轻碰脸颊',
-                      icon: Icons.favorite_outline,
-                      onTap: submitting ? null : () => _touch('CHEEK', 'TAP'),
-                    ),
-                ],
-              ),
+            child: Column(
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpacing.sm),
+                  decoration: BoxDecoration(
+                    color: AppColors.lavender.withValues(alpha: .10),
+                    borderRadius: BorderRadius.circular(AppRadii.medium),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.touch_app_outlined,
+                        size: AppSizes.statusIcon,
+                        color: AppColors.lavenderDark,
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(child: Text(feedback)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                SizedBox(
+                  width: petSize,
+                  height: petSize,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Positioned.fill(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.translucent,
+                          onTapUp: (details) {
+                            final region = interactionHitRegionForPoint(
+                              details.localPosition,
+                              canvasSize,
+                            );
+                            if (region != null) _touch(region, 'TAP');
+                          },
+                          onLongPressStart: (details) {
+                            final region = interactionHitRegionForPoint(
+                              details.localPosition,
+                              canvasSize,
+                            );
+                            if (region != null) {
+                              _touch(region, 'LONG_PRESS', durationMs: 900);
+                            }
+                          },
+                          onPanStart: (details) =>
+                              panStart = details.localPosition,
+                          onPanEnd: (details) {
+                            final start = panStart;
+                            panStart = null;
+                            if (start == null ||
+                                details.velocity.pixelsPerSecond.distance <
+                                    24) {
+                              return;
+                            }
+                            final region = interactionHitRegionForPoint(
+                              start,
+                              canvasSize,
+                            );
+                            if (region != null) {
+                              _touch(region, 'STROKE', durationMs: 700);
+                            }
+                          },
+                          child: PetAnimatedView(
+                            size: petSize,
+                            showFrame: false,
+                            dogVisualState: _dogReactionState ?? baseDogState,
+                            dogReactionIntensity: _dogReactionIntensity,
+                            catVisualState: _catReactionState ?? baseCatState,
+                            catReactionIntensity: _catReactionIntensity,
+                            showContactShadow: true,
+                          ),
+                        ),
+                      ),
+                      if (submitting)
+                        const Center(child: CircularProgressIndicator()),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    if (supported.contains('HEAD'))
+                      _Action(
+                        label: '摸摸头顶',
+                        icon: Icons.touch_app_outlined,
+                        onTap: submitting
+                            ? null
+                            : () => _touch('HEAD', 'STROKE', durationMs: 700),
+                      ),
+                    if (supported.contains('CHEEK'))
+                      _Action(
+                        label: '轻碰脸颊',
+                        icon: Icons.favorite_outline,
+                        onTap: submitting ? null : () => _touch('CHEEK', 'TAP'),
+                      ),
+                  ],
+                ),
+              ],
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }

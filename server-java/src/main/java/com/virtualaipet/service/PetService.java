@@ -16,6 +16,7 @@ import com.virtualaipet.auth.BearerTokenService;
 import com.virtualaipet.api.ApiException;
 import com.virtualaipet.chat.ChatRole;
 import com.virtualaipet.chat.ChatIntent;
+import com.virtualaipet.chat.EventQuestionSemanticKey;
 import com.virtualaipet.chat.GroundedReplyContext;
 import com.virtualaipet.chat.StoryActionResult;
 import com.virtualaipet.memory.MemoryCandidate;
@@ -281,7 +282,7 @@ public class PetService {
             pet = requirePetRow(petNo);
         }
         storyRouter.triggerAvailableStories(storyContext(pet), now);
-        PendingDecisionView pendingDecision = storyRouter.pendingDecision(pet.id(), pet.species());
+        PendingDecisionView pendingDecision = pendingDecision(pet.id(), pet.species());
         var openTopicFollowUp = openTopics.createDueFollowUp(pet.id(), pet.name(), now,
             pendingDecision != null || hadEventReturn);
         if (openTopicFollowUp.isPresent()) {
@@ -585,6 +586,18 @@ public class PetService {
         normalOutings.completeIfDue(pet.id(), entryNow);
         advanceOverdueOuting(pet, entryNow);
         pet = requirePetRow(petNo);
+        String eventQuestionKey = EventQuestionSemanticKey.classify(request.message());
+        if (eventQuestionKey != null && request.eventRecordId() == null) {
+            PendingDecisionView activeDecision = storyRouter.pendingDecision(pet.id(), pet.species());
+            if (activeDecision != null && activeDecision.eventRecordId() != null) {
+                request = new PetReplyRequest(request.message(), request.requestId(), request.source(),
+                    activeDecision.eventRecordId(), request.notificationId(), request.openTopicId(),
+                    request.memoryId(), request.optionCode());
+            }
+        }
+        if (request.eventRecordId() != null && !eventBelongsToPet(pet.id(), request.eventRecordId())) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "指定事件不存在或不属于当前宠物");
+        }
         Understanding semantic = reliableActions.understand(request.message());
         ChatDecision decision = preflightDecision(request, semantic);
         ChatIntent detectedIntent = semantic.intent();
@@ -595,7 +608,7 @@ public class PetService {
         boolean storyAdviceAction = detectedIntent == ChatIntent.EVENT_ADVICE
             && reliableActions.allowsEventAdvice(reality(pet, entryNow), request.message(),
                 storyRouter.isPendingAdvice(pet.id(), request.message()));
-        if (!storyAdviceAction
+        if (eventQuestionKey == null && !storyAdviceAction
             && (hardFactReplyService.isCandidate(request.message()) || routeFor(semantic) == ChatRoute.GENERAL_COMPANION_CHAT)) {
             return generalAiReplyWorkflow.reply(petNo, request);
         }
@@ -630,7 +643,8 @@ public class PetService {
         long sourceMessageId;
         try {
             sourceMessageId = saveChatMessage(sessionId, pet.id(), requestId, null, null, ChatRole.USER, userMessage, messageType,
-                null, chatSourceMetadata(request.source(), decision), 0, 0, now);
+                null, chatSourceMetadata(request.source(), decision, request.eventRecordId(),
+                    EventQuestionSemanticKey.classify(userMessage)), 0, 0, now);
         } catch (DuplicateKeyException ignored) {
             PetReplyView duplicate = duplicateReply(pet, requestId, businessDate);
             if (duplicate != null) return duplicate;
@@ -734,7 +748,8 @@ public class PetService {
                 policy.dailyRemaining(), false, lifeState(pet), "IDLE", policy);
         }
 
-        var factReply = semantic.intent() == ChatIntent.CURRENT_EVENT
+        String eventQuestionKey = EventQuestionSemanticKey.classify(userMessage);
+        var factReply = (semantic.intent() == ChatIntent.CURRENT_EVENT || eventQuestionKey != null)
             ? storyRouter.factReply(pet.id(), userMessage)
             : java.util.Optional.<GenericStoryEngine.FactReply>empty();
         if (factReply.isPresent()) {
@@ -801,11 +816,14 @@ public class PetService {
         var mapper = (org.springframework.jdbc.core.RowMapper<ChatMessageView>) (rs, rowNum) -> {
             LocalDateTime createdAt = timestamp(rs, "created_at");
             Long relatedEventId = rs.getObject("related_event_record_id", Long.class);
-            ProactiveNavigationTargetView target = proactiveTarget(rs.getString("message_type"), relatedEventId,
-                rs.getString("metadata"));
+            String messageType = rs.getString("message_type");
+            String metadata = rs.getString("metadata");
+            ProactiveNavigationTargetView target = proactiveTarget(messageType, relatedEventId, metadata);
+            ChatInsight insight = chatInsight(messageType, relatedEventId, metadata);
             return new ChatMessageView(rs.getLong("id"), rs.getString("request_id"),
-                ChatRole.fromStored(rs.getString("role")).name(), rs.getString("content"), rs.getString("message_type"),
-                createdAt == null ? null : createdAt.atZone(zoneId(pet)).toOffsetDateTime(), target);
+                ChatRole.fromStored(rs.getString("role")).name(), rs.getString("content"), messageType,
+                createdAt == null ? null : createdAt.atZone(zoneId(pet)).toOffsetDateTime(), target,
+                insight.insightType(), insight.sourceType(), insight.sourceId());
         };
         List<ChatMessageView> messages = beforeMessageId == null
             ? jdbc.query("SELECT id,request_id,role,content,message_type,related_event_record_id,CAST(structured_metadata_json AS CHAR) metadata,created_at FROM pet_chat_message WHERE pet_id=? ORDER BY id DESC LIMIT ?",
@@ -821,20 +839,69 @@ public class PetService {
     }
 
     private ProactiveNavigationTargetView proactiveTarget(String messageType, Long relatedEventId, String metadata) {
-        if (!"PROACTIVE".equals(messageType)) return null;
         if (relatedEventId != null) return new ProactiveNavigationTargetView("HISTORICAL_EVENT", relatedEventId, null, false);
         try {
             var tree = json.readTree(metadata == null ? "{}" : metadata);
             String type = tree.path("navigationType").asText("");
+            String source = tree.path("source").asText("");
             Long memoryId = tree.path("memoryId").canConvertToLong() ? tree.path("memoryId").asLong() : null;
             if ("SHARED_MEMORY".equals(type) && memoryId != null) {
                 return new ProactiveNavigationTargetView("SHARED_MEMORY", null, null, memoryId, false);
             }
+            if ("PET_PREFERENCES".equals(type) || "TOUCH_HABIT_NOTICE".equals(source)) {
+                return new ProactiveNavigationTargetView("PET_PREFERENCES", null, null, false);
+            }
+            if ("RELATIONSHIP_GROWTH".equals(type)) {
+                return new ProactiveNavigationTargetView("RELATIONSHIP_GROWTH", null, null, false);
+            }
             if ("INTERACTION".equals(type)) return new ProactiveNavigationTargetView("INTERACTION", null, null, false);
             if ("CHAT_MESSAGE".equals(type)) return new ProactiveNavigationTargetView("CHAT_MESSAGE", null, null, false);
         } catch (Exception ignored) { }
+        if ("PET_PREFERENCE".equals(messageType)) {
+            return new ProactiveNavigationTargetView("PET_PREFERENCES", null, null, false);
+        }
+        if ("RELATIONSHIP_CHANGE".equals(messageType)) {
+            return new ProactiveNavigationTargetView("RELATIONSHIP_GROWTH", null, null, false);
+        }
         return null;
     }
+
+    private ChatInsight chatInsight(String messageType, Long relatedEventId, String metadata) {
+        String insightType = null;
+        String sourceType = null;
+        Long sourceId = null;
+        try {
+            var tree = json.readTree(metadata == null ? "{}" : metadata);
+            insightType = controlledInsightType(tree.path("insightType").asText(null));
+            String source = tree.path("source").asText("");
+            sourceType = tree.path("sourceType").asText(null);
+            sourceId = tree.path("sourceId").canConvertToLong() ? tree.path("sourceId").asLong() : null;
+            if (insightType == null && "TOUCH_HABIT_NOTICE".equals(source)) {
+                insightType = "INTERACTION_HABIT";
+                sourceType = "PET_MEMORY";
+            }
+        } catch (Exception ignored) { }
+        if (insightType == null) insightType = controlledInsightType(messageType);
+        if (insightType == null && (relatedEventId != null
+            || "EVENT_PROPOSAL".equals(messageType) || "EVENT_RETURN".equals(messageType))) {
+            insightType = "STORY_EVENT";
+        }
+        if ("STORY_EVENT".equals(insightType)) {
+            sourceType = "PET_EVENT_RECORD";
+            sourceId = relatedEventId != null ? relatedEventId : sourceId;
+        }
+        return new ChatInsight(insightType, sourceType, sourceId);
+    }
+
+    private static String controlledInsightType(String value) {
+        return switch (value == null ? "" : value.trim().toUpperCase(java.util.Locale.ROOT)) {
+            case "PET_PREFERENCE", "INTERACTION_HABIT", "RELATIONSHIP_CHANGE", "STORY_EVENT" ->
+                value.trim().toUpperCase(java.util.Locale.ROOT);
+            default -> null;
+        };
+    }
+
+    private record ChatInsight(String insightType, String sourceType, Long sourceId) {}
 
     public AiUsageView aiUsage(String petNo) {
         PetRow pet = requirePetRow(petNo);
@@ -921,8 +988,8 @@ public class PetService {
         String outingType = NormalOutingService.STATUS.equals(pet.status()) ? "NORMAL" : storyOuting ? "STORY" : "NONE";
         boolean sleeping = "SLEEP".equals(pet.action()) || "RESTING".equals(pet.status());
         DisplayStateView event = storyRouter.displayState(pet.id());
-        boolean careAvailable = !sleeping && !storyOuting && !NormalOutingService.STATUS.equals(pet.status())
-            && !PREPARING_OUTING.equals(pet.status());
+        boolean careAvailable = !storyOuting && !NormalOutingService.STATUS.equals(pet.status())
+            && !"EVENT_LOCKED".equals(pet.status());
         return new RealitySnapshot(pet.id(), pet.petNo(), pet.name(), pet.species(), pet.personalityJson(),
             pet.location(), pet.action(), pet.mood(), sleeping, outingType, pet.expectedEndAt(),
             event == null ? null : event.title(), eventPhaseOrPetStatus(pet.id(), pet.status()), careAvailable, relationshipStage(pet.id()),
@@ -945,7 +1012,19 @@ public class PetService {
     }
 
     private PendingDecisionView pendingDecision(long petId, String species) {
-        return storyRouter.pendingDecision(petId, species);
+        PendingDecisionView decision = storyRouter.pendingDecision(petId, species);
+        if (decision == null || decision.eventRecordId() == null) return decision;
+        List<String> consumed = jdbc.query("""
+            SELECT DISTINCT JSON_UNQUOTE(JSON_EXTRACT(structured_metadata_json,'$.semanticKey')) semantic_key
+            FROM pet_chat_message
+            WHERE pet_id=? AND role='USER'
+              AND JSON_UNQUOTE(JSON_EXTRACT(structured_metadata_json,'$.semanticConsumed'))='true'
+              AND CAST(JSON_UNQUOTE(JSON_EXTRACT(structured_metadata_json,'$.eventRecordId')) AS UNSIGNED)=?
+              AND JSON_UNQUOTE(JSON_EXTRACT(structured_metadata_json,'$.semanticKey')) IS NOT NULL
+            ORDER BY semantic_key
+            """, (rs, rowNum) -> rs.getString("semantic_key"), petId, decision.eventRecordId());
+        return new PendingDecisionView(decision.eventRecordId(), decision.eventId(), decision.type(),
+            decision.content(), decision.deadlineAt(), decision.quickReplies(), consumed);
     }
 
     private String normalizedRequestId(String requestId) {
@@ -953,12 +1032,22 @@ public class PetService {
         return requestId.trim();
     }
 
-    private String chatSourceMetadata(String source, ChatDecision decision) {
+    private String chatSourceMetadata(String source, ChatDecision decision, Long eventRecordId, String semanticKey) {
         Map<String, Object> value = new LinkedHashMap<>();
         if (source != null && !source.isBlank()) value.put("source", source);
         value.put("messageKind", "USER_INPUT");
         value.put("chatDecision", decision);
+        if (eventRecordId != null && semanticKey != null) {
+            value.put("eventRecordId", eventRecordId);
+            value.put("semanticKey", semanticKey);
+            value.put("semanticConsumed", true);
+        }
         return toJson(value);
+    }
+
+    private boolean eventBelongsToPet(long petId, long eventRecordId) {
+        return jdbc.query("SELECT 1 FROM pet_event_record WHERE id=? AND pet_id=?",
+            (rs, rowNum) -> true, eventRecordId, petId).stream().findFirst().orElse(false);
     }
 
     private ChatDecision preflightDecision(PetReplyRequest request, Understanding semantic) {
@@ -1532,7 +1621,7 @@ public class PetService {
 
     private DisplayStateView displayState(long petId, String status, String location, String action, LocalDateTime expectedEndAt) {
         DisplayStateView story = storyRouter.displayState(petId);
-        if (story != null) return story;
+        if (story != null && !"等你的建议".equals(story.expectedReturnText())) return story;
         return persistedDisplayState(status, location, action, expectedEndAt);
     }
 
@@ -1540,12 +1629,11 @@ public class PetService {
         String expected = expectedEndAt == null ? null : "一会儿后回来";
         return switch (status == null ? "" : status) {
             case "HOME_IDLE", "AT_HOME" -> new DisplayStateView("在湖边小屋休息", "它正在安静待着，等你说话。", null);
-            case "PREPARING_OUTING" -> new DisplayStateView("正在考虑要不要外出", "它在想要不要去薄雾树林附近看看。", "等你的建议");
             case "OUTING" -> new DisplayStateView("正在外出", "它正在薄雾树林附近散步。", expected);
             case "NORMAL_OUTING" -> new DisplayStateView("正在外出", "它去小屋附近散步了，过一会儿就回来。", expected);
             case "HOME_IDLE_AFTER_EVENT" -> new DisplayStateView("已经回家", "它已经平安回来，想把经历讲给你听。", null);
-            default -> "SLEEP".equals(action) || "RESTING".equals(status)
-                ? new DisplayStateView("正在睡觉", "它在湖边小屋安静休息。", null)
+            default -> "SLEEP".equals(action) || "RESTING".equals(status) || PREPARING_OUTING.equals(status)
+                ? new DisplayStateView("正在休息", "它在湖边小屋安静休息。", null)
                 : new DisplayStateView("正在生活", "它正在度过自己的小日子。", expected);
         };
     }

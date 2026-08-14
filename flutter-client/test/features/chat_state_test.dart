@@ -329,6 +329,24 @@ void main() {
     },
   );
 
+  test('temporary rate limit keeps the message available for retry', () async {
+    final gateway = FakePetGateway()
+      ..replyFailure = const ApiFailure(
+        '消息发送得太快了，请稍后再试',
+        statusCode: 429,
+        code: 'CHAT_RATE_LIMITED',
+        retryable: true,
+      );
+    final chat = ChatState(gateway);
+
+    expect(await chat.send('PET_001', '慢一点再试'), isFalse);
+
+    expect(chat.messages, hasLength(1));
+    expect(chat.messages.single.retryableFailure, isTrue);
+    expect(chat.messages.single.failureCode, 'CHAT_RATE_LIMITED');
+    expect(chat.lastSendFailure?.message, '消息发送得太快了，请稍后再试');
+  });
+
   test('content and quota failures never become retryable messages', () async {
     final tooLongGateway = FakePetGateway()..maxMessageCodePoints = 2;
     final tooLong = ChatState(tooLongGateway);

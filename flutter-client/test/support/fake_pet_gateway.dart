@@ -23,6 +23,7 @@ class FakePetGateway implements PetGateway {
     careAvailable: true,
   );
   int careActionCalls = 0;
+  final List<String> careActionTypes = [];
   CareActionView? careActionOverride;
   final List<CareActionView> careActionResponses = [];
   Completer<CareActionView>? careActionGate;
@@ -128,7 +129,8 @@ class FakePetGateway implements PetGateway {
       messageId: 3,
       role: ChatRole.pet,
       content: '我在树林边看见了一点淡蓝色的光。',
-      messageType: 'PROACTIVE',
+      messageType: 'STORY_EVENT',
+      insightType: 'STORY_EVENT',
       createdAt: DateTime(2026, 7, 16, 9, 2),
     ),
   ];
@@ -270,6 +272,7 @@ class FakePetGateway implements PetGateway {
     required String actionType,
   }) async {
     careActionCalls++;
+    careActionTypes.add(actionType);
     if (careActionGate case final gate?) return gate.future;
     if (careActionResponses.isNotEmpty) return careActionResponses.removeAt(0);
     if (careActionOverride case final value?) return value;
@@ -803,7 +806,7 @@ PetStateView samplePetState() => PetStateView(
   petNo: 'PET_001',
   location: 'LAKE_HOUSE',
   action: 'SIT',
-  status: 'PREPARING_OUTING',
+  status: 'RESTING',
   energy: 76,
   mood: 72,
   displayState: const DisplayStateView(

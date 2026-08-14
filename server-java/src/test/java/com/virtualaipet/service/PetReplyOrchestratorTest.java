@@ -39,9 +39,25 @@ class PetReplyOrchestratorTest {
     }
 
     @Test
-    void providerUnavailableForNormalConversationIsRetryableFailure() {
+    void templateModeReturnsControlledFallbackForNormalConversation() {
         when(content.available()).thenReturn(false);
-        when(content.reply(providerContext)).thenReturn(fallback("AI provider is not configured", "错误地点回复"));
+        when(content.mode()).thenReturn("TEMPLATE");
+
+        var result = orchestrator.reply(context(ChatIntent.RELATIONSHIP_AFFECTION,
+            Map.of("relationshipStage", "FAMILIAR_COMPANION"), null));
+
+        assertThat(result.modelInvoked()).isFalse();
+        assertThat(result.modelSucceeded()).isFalse();
+        assertThat(result.replyPath()).isEqualTo("TEMPLATE_FALLBACK");
+        assertThat(result.fallbackType()).isEqualTo("TEMPLATE_MODE");
+        assertThat(result.generation().content().petSpeech()).isNotBlank();
+        verify(content, org.mockito.Mockito.never()).reply(any(PetReplyContext.class));
+    }
+
+    @Test
+    void configuredProviderWithoutCredentialsRemainsRetryableFailure() {
+        when(content.available()).thenReturn(false);
+        when(content.mode()).thenReturn("PROVIDER");
 
         assertThatThrownBy(() -> orchestrator.reply(context(ChatIntent.RELATIONSHIP_AFFECTION,
             Map.of("relationshipStage", "FAMILIAR_COMPANION"), null)))

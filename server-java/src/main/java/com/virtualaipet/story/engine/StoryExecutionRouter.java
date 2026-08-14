@@ -73,6 +73,7 @@ public class StoryExecutionRouter {
             logRoute(context, currentRoute(context.petId()), "CREATE_OR_NOOP");
             return;
         }
+        normalizeWaitingPetState(context.petId(), route);
         if (route.generic()) {
             normalizeGeneric(route);
             generic.triggerOrAdvance(context, now);
@@ -183,6 +184,13 @@ public class StoryExecutionRouter {
         if (!route.engineType().isBlank()) return;
         jdbc.update("UPDATE pet_event_record SET structured_result_json=JSON_SET(COALESCE(structured_result_json,JSON_OBJECT()),'$.engineType','GENERIC','$.storyCode',?) WHERE id=? AND JSON_EXTRACT(structured_result_json,'$.definitionVersion') IS NOT NULL",
             route.storyCode(), route.eventRecordId());
+    }
+
+    /** Repairs the former event-derived state without changing the event lifecycle. */
+    private void normalizeWaitingPetState(long petId, Route route) {
+        if (!"WAITING_USER_CHOICE".equals(route.status())) return;
+        jdbc.update("UPDATE pet_state SET current_status='RESTING',version=version+1 WHERE pet_id=? AND current_status='PREPARING_OUTING'",
+            petId);
     }
 
     private void requireLegacyAllowed(Route route) {

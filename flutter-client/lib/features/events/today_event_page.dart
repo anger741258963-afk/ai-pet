@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../models/api_models.dart';
+import '../../pet/visual/dog_visual_state.dart';
 import '../auth/auth_state.dart';
 import '../home/home_state.dart';
 import '../profile/profile_overview_state.dart';
@@ -64,7 +65,14 @@ class _TodayEventPageState extends State<TodayEventPage> {
           : ListView(
               padding: const EdgeInsets.all(20),
               children: [
-                const Center(child: PetVisual(compact: true)),
+                const Center(
+                  child: PetAnimatedView(
+                    size: 112,
+                    showFrame: false,
+                    dogVisualState: DogVisualState.neutral,
+                    tapEnabled: false,
+                  ),
+                ),
                 const SizedBox(height: 18),
                 WarmCard(
                   child: event.isCompleted
